@@ -437,7 +437,7 @@ export async function startMcpServer({
       })
     : undefined;
   const handler = createMcpHttpHandler({
-    makeServer: ({ principal, era }) =>
+    makeServer: ({ principal }) =>
       makeMcpServer({
         runner,
         templateCatalog,
@@ -445,7 +445,7 @@ export async function startMcpServer({
         candidateRunner,
         explainerRunner,
         principal,
-        eventsEnabled: config.eventsEnabled && era === "modern",
+        eventsEnabled: config.eventsEnabled,
       }),
     principalResolver: resolver,
     eventHandler: methods
