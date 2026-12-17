@@ -215,7 +215,9 @@ installed-package boundary and residual warning context.
 
 ## Documentation
 
-- [Project status and operational handoff](docs/PROJECT_STATUS.md)
+- [Verification map and offline journeys](skills/verify-just-a-clipper-engine/features/README.md)
+- [Feature flow and lifecycle docs](docs/features/)
+- [Publishing TLA+ safety specification](spec/publishing.tla)
 - [Generic package and treatment design](docs/superpowers/specs/2026-09-18-clip-package-treatment-registry-design.md)
 - [Implementation plan](docs/superpowers/plans/2026-09-18-clip-package-treatment-registry.md)
 
