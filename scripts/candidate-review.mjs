@@ -1,18 +1,17 @@
-import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, chmodSync } from "node:fs";
-import { dirname } from "node:path";
+import { openSqlite } from "./sqlite-open.mjs";
 import { sha256Canonical } from "./canonical-json.mjs";
 import { parseYouTubeVideoUrl } from "./youtube-url-core.mjs";
 import { QUESTION_DEFINITIONS } from "./question-analysis-contract.mjs";
 import { rankTranscriptPackagesWithJev } from "./jev-transcript-ranking.mjs";
 
 export function createCandidateReviewStore(filename) {
-  mkdirSync(dirname(filename), { recursive: true, mode: 0o700 });
-  const db = new DatabaseSync(filename);
-  chmodSync(filename, 0o600);
+  const db = openSqlite(filename, {
+    ensureDir: true,
+    securePermissions: true,
+  });
   db.exec(
-    `PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS candidate_reviews(id TEXT PRIMARY KEY,record TEXT NOT NULL CHECK(json_valid(record)));`,
+    `CREATE TABLE IF NOT EXISTS candidate_reviews(id TEXT PRIMARY KEY,record TEXT NOT NULL CHECK(json_valid(record)));`,
   );
   const get = (id) => {
     const row = db

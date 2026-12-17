@@ -12,6 +12,10 @@ const safeCodes = new Set([
   "ARTIFACT_UNAVAILABLE",
   "delivery_failed",
 ]);
+export const DELIVERY_CODES = Object.freeze([
+  ...safeCodes,
+  "attempts_exhausted",
+]);
 function retryAfterMs(value, now) {
   if (typeof value !== "string") return 0;
   const delay = /^\d+$/.test(value.trim())

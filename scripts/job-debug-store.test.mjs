@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
+import { openSqlite } from "./sqlite-open.mjs";
+import { createJobStore } from "../plugins/audiogram-helper/job-store.mjs";
 import {
   mkdtemp,
   mkdir,
@@ -21,15 +22,15 @@ export async function debugFixture(t) {
   const root = await mkdtemp(join(tmpdir(), "job-debug-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const jobsDbPath = join(root, "jobs.sqlite");
-  const db = new DatabaseSync(jobsDbPath);
-  db.exec(`CREATE TABLE jobs(job_id TEXT PRIMARY KEY,video_id TEXT,status TEXT,created_at TEXT,updated_at TEXT,result_json TEXT,capture_health TEXT);
-    CREATE TABLE event_outbox(event_id TEXT,job_id TEXT,event_name TEXT,sequence INTEGER,timestamp TEXT);
-    CREATE TABLE event_deliveries(id TEXT,event_id TEXT,subscription_id TEXT,status TEXT,attempts INTEGER,last_code TEXT,http_status INTEGER,acked_at INTEGER);
-    CREATE TABLE event_subscriptions(id TEXT,job_id TEXT,event_name TEXT,state TEXT,expires_at INTEGER,callback_url TEXT,secret_box TEXT);`);
-  const insert = db.prepare("INSERT INTO jobs VALUES(?,?,?,?,?,?,?)");
+  createJobStore(jobsDbPath, { eventsEnabled: true }).close();
+  const db = openSqlite(jobsDbPath);
+  const insert = db.prepare(
+    "INSERT INTO jobs(job_id,video_id,source_url,status,created_at,updated_at,result_json,capture_health) VALUES(?,?,?,?,?,?,?,?)",
+  );
   insert.run(
     a,
     "videoA",
+    "https://www.youtube.com/watch?v=videoA",
     "partial",
     "2026-11-05 21:00:00",
     "2026-11-05 21:06:00",
@@ -52,38 +53,35 @@ export async function debugFixture(t) {
   insert.run(
     b,
     "videoB",
+    "https://www.youtube.com/watch?v=videoB",
     "running",
     "2026-11-05 20:00:00",
     "2026-11-05 20:00:00",
     null,
     "unknown",
   );
-  db.prepare("INSERT INTO event_outbox VALUES(?,?,?,?,?)").run(
-    "evt-a",
-    a,
-    "audiogram.job.finished",
-    25,
-    "2026-11-05T21:06:00Z",
-  );
-  db.prepare("INSERT INTO event_subscriptions VALUES(?,?,?,?,?,?,?)").run(
+  db.prepare(
+    "INSERT INTO event_outbox(event_id,job_id,sequence,event_name,timestamp,envelope_json) VALUES(?,?,?,?,?,?)",
+  ).run("evt-a", a, 25, "audiogram.job.finished", "2026-11-05T21:06:00Z", "{}");
+  const now = Date.now();
+  db.prepare(
+    "INSERT INTO event_subscriptions(id,owner_id,job_id,event_name,callback_url,state,version,expires_at,secret_box,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+  ).run(
     "sub-a",
+    "local-owner",
     a,
     "audiogram.job.finished",
-    "active",
-    Date.now() + 60000,
     "https://PRIVATE",
+    "active",
+    1,
+    now + 60000,
     "PRIVATE",
+    now,
+    now,
   );
-  db.prepare("INSERT INTO event_deliveries VALUES(?,?,?,?,?,?,?,?)").run(
-    "delivery-a",
-    "evt-a",
-    "sub-a",
-    "acked",
-    2,
-    null,
-    200,
-    Date.now(),
-  );
+  db.prepare(
+    "INSERT INTO event_deliveries(id,subscription_id,event_id,sequence,status,attempts,next_attempt_at,last_code,http_status,acked_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+  ).run("delivery-a", "sub-a", "evt-a", 25, "acked", 2, now, null, 200, now);
   db.close();
   const diagnosticsRoot = join(root, "runs");
   await mkdir(join(diagnosticsRoot, a), { recursive: true });
@@ -124,10 +122,13 @@ test("recent jobs use stable cursors and summaries exclude private payloads", as
   const first = f.reader.listJobs({ limit: 1 });
   assert.equal(first.jobs[0].jobId, a);
   assert.ok(first.nextCursor);
-  const db = new DatabaseSync(f.jobsDbPath);
-  db.prepare("INSERT INTO jobs VALUES(?,?,?,?,?,?,?)").run(
+  const db = openSqlite(f.jobsDbPath);
+  db.prepare(
+    "INSERT INTO jobs(job_id,video_id,source_url,status,created_at,updated_at,result_json,capture_health) VALUES(?,?,?,?,?,?,?,?)",
+  ).run(
     "11111111-1111-4111-8111-111111111111",
     "v",
+    "https://www.youtube.com/watch?v=v",
     "queued",
     "2026-11-06",
     "2026-11-06",
@@ -182,15 +183,28 @@ test("delivery results expose safe fields and acknowledge missing attempt histor
 });
 test("notification health distinguishes stopped deliveries, retries, and expired subscriptions", async (t) => {
   const f = await debugFixture(t);
-  const db = new DatabaseSync(f.jobsDbPath);
+  const db = openSqlite(f.jobsDbPath);
   t.after(() => db.close());
   db.prepare("UPDATE event_deliveries SET status='stopped',attempts=3").run();
   assert.equal(f.reader.getJob(a).notification.delivery, "stopped");
   db.prepare("UPDATE event_deliveries SET status='pending',attempts=1").run();
   assert.equal(f.reader.getJob(a).notification.delivery, "degraded");
   db.prepare("UPDATE event_subscriptions SET expires_at=0").run();
-  db.prepare("INSERT INTO event_subscriptions VALUES(?,?,?,?,?,?,?)").run(
-    "replacement", a, "audiogram.job.finished", "active", Date.now() + 60000, "", "",
+  const now = Date.now();
+  db.prepare(
+    "INSERT INTO event_subscriptions(id,owner_id,job_id,event_name,callback_url,state,version,expires_at,secret_box,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+  ).run(
+    "replacement",
+    "local-owner",
+    a,
+    "audiogram.job.finished",
+    "",
+    "active",
+    1,
+    now + 60000,
+    "",
+    now,
+    now,
   );
   assert.equal(f.reader.getJob(a).notification.delivery, "active");
 });
@@ -209,7 +223,7 @@ test("missing sources are not created and symlink escapes are rejected", async (
 });
 test("reads leave schemas and stored results unchanged", async (t) => {
   const f = await debugFixture(t),
-    db = new DatabaseSync(f.jobsDbPath);
+    db = openSqlite(f.jobsDbPath);
   const before = db.prepare("SELECT * FROM sqlite_master").all();
   f.reader.listJobs();
   f.reader.getJob(a);

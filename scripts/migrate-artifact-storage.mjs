@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
+import { openSqlite } from "./sqlite-open.mjs";
 import {
   access,
   lstat,
@@ -53,13 +53,23 @@ export const migrateArtifactStorage = async ({
 }) => {
   // Refuse typos: this maintenance command never creates a database.
   await access(publishingDb);
-  const publishing = new DatabaseSync(publishingDb, { readOnly: !apply });
+  const publishing = openSqlite(publishingDb, {
+    readOnly: !apply,
+    wal: false,
+    foreignKeys: false,
+    synchronous: null,
+  });
   let processing;
   const mappings = new Map();
   const report = { apply, migrated: [], unresolved: [] };
   try {
     if (processingDb && (await exists(processingDb)))
-      processing = new DatabaseSync(processingDb, { readOnly: !apply });
+      processing = openSqlite(processingDb, {
+        readOnly: !apply,
+        wal: false,
+        foreignKeys: false,
+        synchronous: null,
+      });
     const queue = publishing
       .prepare(
         "SELECT id,artifact_relative_path,artifact_hash FROM publishing_items",

@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { openSqlite } from "./sqlite-open.mjs";
 import { randomUUID } from "node:crypto";
 import {
   classifyRecovery,
@@ -41,14 +41,14 @@ export const readRecoverySnapshot = (db, itemId) => {
 };
 
 export const openRecoveryStore = (path) => {
-  const db = new DatabaseSync(path, { readOnly: true, timeout: 5000 });
+  const db = openSqlite(path, { readOnly: true });
   return {
     close: () => db.close(),
     readSnapshot: (itemId) => readRecoverySnapshot(db, itemId),
     applyRecovery: ({ expected, diagnostic, reasonCode }) => {
-      const writer = new DatabaseSync(path, { timeout: 5000 });
+      const writer = openSqlite(path);
       try {
-        writer.exec("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+        writer.exec("BEGIN IMMEDIATE");
         try {
           const snapshot = readRecoverySnapshot(writer, expected?.itemId);
           if (
@@ -167,7 +167,7 @@ const outcome = (row) => {
 };
 
 export const readPublishingHistory = (path, itemId) => {
-  const db = new DatabaseSync(path, { readOnly: true, timeout: 5000 });
+  const db = openSqlite(path, { readOnly: true });
   try {
     const tables = new Set(
       db
