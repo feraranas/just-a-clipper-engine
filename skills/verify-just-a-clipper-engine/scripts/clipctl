@@ -11,10 +11,11 @@ EVIDENCE="${CLIP_VERIFY_EVIDENCE:-$SKILL_DIR/evidence/$RUN_ID}"
 FIXTURE="$REPO/tests/fixtures/classic-v1"
 STAGE_REL="generated/verify-$RUN_ID"          # verification scaffolding under public/, removed by cleanup
 STAGE="$REPO/public/$STAGE_REL"
-CHROME="${CHROME_PATH:-$(command -v google-chrome || command -v chromium || true)}"
+CHROME="${CHROME_PATH:-$(command -v google-chrome || command -v chromium || ([ -x '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' ] && echo '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') || true)}"
 REMOTION="$REPO/node_modules/.bin/remotion"
+BROWSER_ARGS=()
+if [ -n "$CHROME" ]; then BROWSER_ARGS=("--browser-executable=$CHROME"); fi
 die(){ echo "clipctl: $*" >&2; exit 1; }
-browser_flag(){ [ -n "$CHROME" ] && echo "--browser-executable=$CHROME" || true; }
 
 launch() {
   mkdir -p "$STATE"
@@ -37,7 +38,10 @@ doctor() {
   chk "remotion version is 4.0.525 (manifest pin)" "grep -q '\"version\": \"4.0.525\"' '$REPO/node_modules/@remotion/cli/package.json'"
   chk "ffmpeg + ffprobe on PATH" "command -v ffmpeg && command -v ffprobe"
   chk "fixture staged at public/$STAGE_REL" "[ -f '$STAGE/audio.wav' ] && [ -f '$STATE/props.json' ]"
-  chk "composition AudiogramBasic registered" "cd '$REPO' && '$REMOTION' compositions $(browser_flag) 2>/dev/null | grep -q AudiogramBasic"
+  local comps
+  comps="$(cd "$REPO" && "$REMOTION" compositions "${BROWSER_ARGS[@]}" 2>/dev/null || true)"
+  chk "composition AudiogramBasic registered" "printf '%s\n' \"\$comps\" | grep -q AudiogramBasic"
+  chk "composition AnimatedExplainer registered" "printf '%s\n' \"\$comps\" | grep -q AnimatedExplainer"
   if node -e 'process.exit(require("node:module").isBuiltin("node:sqlite")?0:1)' 2>/dev/null; then echo "OK   node has node:sqlite (pipelines, approval UI, MCP)"
   else echo "WARN node $(node -v) lacks node:sqlite: render works, but audiogram:url, publishing-server, youtube:inbox and audiogram:mcp need Node >= 22.13"; fi
   echo "node $(node -v) (README wants 22) | chrome: ${CHROME:-remotion-managed headless shell} | repo HEAD: $(git -C "$REPO" rev-parse --short HEAD)"
@@ -46,7 +50,7 @@ doctor() {
 
 journey_render_classic_fixture() {
   local E="$EVIDENCE/render-classic-fixture"; mkdir -p "$E"
-  local cmd=("$REMOTION" render AudiogramBasic "$STATE/candidate.mp4" "--props=$STATE/props.json" --frames=0-179 --concurrency=1 --codec=h264 $(browser_flag))
+  local cmd=("$REMOTION" render AudiogramBasic "$STATE/candidate.mp4" "--props=$STATE/props.json" --frames=0-179 --concurrency=1 --codec=h264 "${BROWSER_ARGS[@]}")
   echo "${cmd[*]}" | sed "s#$REPO/##g" > "$E/command.txt"
   set +e; (cd "$REPO" && "${cmd[@]}") > "$STATE/render.log" 2>&1; echo $? > "$E/exit-code.txt"; set -e
   grep -vE "^Rendered [0-9]+/|^Encoded [0-9]+/" "$STATE/render.log" | sed "s#$REPO/##g" > "$E/render-log.txt" || true
@@ -64,6 +68,50 @@ journey_render_classic_fixture() {
   echo "PASS render-classic-fixture evidence=$E"
 }
 
+journey_job_debug_console() {
+  local E="$EVIDENCE/job-debug-console"; mkdir -p "$E"
+  echo "npm run debug:build && node scripts/job-debug-browser-check.mjs --evidence-dir $E" > "$E/command.txt"
+  set +e
+  (cd "$REPO" && npm run debug:build && CHROME_PATH="$CHROME" node scripts/job-debug-browser-check.mjs --evidence-dir "$E") > "$E/run.log" 2>&1
+  echo $? > "$E/exit-code.txt"
+  set -e
+  [ "$(cat "$E/exit-code.txt")" = 0 ] || die "job-debug-console failed; see $E/run.log"
+  [ -f "$E/checks.json" ] || die "missing $E/checks.json"
+  echo "PASS job-debug-console evidence=$E"
+}
+
+journey_render_explainer_fixture() {
+  local E="$EVIDENCE/render-explainer-fixture"; mkdir -p "$E"
+  local P="$STAGE/presenter"; mkdir -p "$P"
+  ffmpeg -v error -y -f lavfi -i color=c=#1e293b:s=720x960 -frames:v 1 "$P/happy-sheet.png"
+  ffmpeg -v error -y -f lavfi -i color=c=#334155:s=720x960 -frames:v 1 "$P/blink-sheet.png"
+  ffmpeg -v error -y -f lavfi -i color=c=#475569:s=1300x1040 -frames:v 1 "$P/mouths-20.png"
+  node -e '
+    const fs=require("fs");
+    const sample=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
+    sample.audioSrc=process.argv[2]+"/audio.wav";
+    sample.presenterAssets=process.argv[2]+"/presenter/";
+    sample.duration=3;
+    fs.writeFileSync(process.argv[3], JSON.stringify(sample, null, 2));
+  ' "$REPO/src/Explainer/sample.json" "$STAGE_REL" "$STATE/explainer-props.json"
+  local cmd=("$REMOTION" render AnimatedExplainer "$STATE/explainer.mp4" "--props=$STATE/explainer-props.json" --frames=0-71 --concurrency=1 --codec=h264 "${BROWSER_ARGS[@]}")
+  echo "${cmd[*]}" | sed "s#$REPO/##g" > "$E/command.txt"
+  set +e; (cd "$REPO" && "${cmd[@]}") > "$STATE/explainer-render.log" 2>&1; echo $? > "$E/exit-code.txt"; set -e
+  grep -vE "^Rendered [0-9]+/|^Encoded [0-9]+/" "$STATE/explainer-render.log" | sed "s#$REPO/##g" > "$E/render-log.txt" || true
+  [ "$(cat "$E/exit-code.txt")" = 0 ] || die "explainer render failed; see $E/render-log.txt"
+  ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,r_frame_rate,sample_rate,channels,nb_frames:format=duration -of json "$STATE/explainer.mp4" > "$E/ffprobe.json"
+  for f in 0 36 71; do ffmpeg -v error -y -i "$STATE/explainer.mp4" -vf "select=eq(n\,$f),scale=360:-1" -frames:v 1 "$E/frame-$f.png"; done
+  ffmpeg -v error -i "$STATE/explainer.mp4" -map 0:a -f hash -hash sha256 - > "$E/audio-hash.txt"
+  cp "$STATE/explainer.mp4" "$E/candidate.mp4"
+  node -e '
+    const p=require(process.argv[1]);
+    const v=p.streams.find(s=>s.codec_type==="video"), a=p.streams.find(s=>s.codec_type==="audio");
+    const checks={width:v.width===720,height:v.height===1280,fps:v.r_frame_rate==="24/1",frames:Number(v.nb_frames)===72,codec:v.codec_name==="h264",audio:!!a};
+    console.log(JSON.stringify({checks,pass:Object.values(checks).every(Boolean)},null,2));
+    process.exit(Object.values(checks).every(Boolean)?0:1);' "$E/ffprobe.json" > "$E/checks.json"
+  echo "PASS render-explainer-fixture evidence=$E"
+}
+
 cleanup() {
   case "$STAGE" in "$REPO/public/generated/verify-"*) rm -rf "$STAGE";; esac
   [ -d "$STATE" ] && { case "$STATE" in /tmp/verify-clipper-*) rm -rf "$STATE";; *) die "refusing to rm $STATE";; esac; }
@@ -72,6 +120,11 @@ cleanup() {
 
 case "${1:-}" in
   launch) launch;; doctor) doctor;; cleanup) cleanup;;
-  journey) case "${2:-}" in render-classic-fixture) journey_render_classic_fixture;; *) die "journeys: render-classic-fixture";; esac;;
-  *) echo "usage: clipctl launch|doctor|journey render-classic-fixture|cleanup  (env RUN_ID, CHROME_PATH)"; exit 2;;
+  journey) case "${2:-}" in
+    render-classic-fixture) journey_render_classic_fixture;;
+    job-debug-console) journey_job_debug_console;;
+    render-explainer-fixture) journey_render_explainer_fixture;;
+    *) die "journeys: render-classic-fixture | job-debug-console | render-explainer-fixture";;
+  esac;;
+  *) echo "usage: clipctl launch|doctor|journey <render-classic-fixture|job-debug-console|render-explainer-fixture>|cleanup  (env RUN_ID, CHROME_PATH)"; exit 2;;
 esac

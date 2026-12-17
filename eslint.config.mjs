@@ -83,6 +83,17 @@ export default [
       eqeqeq: ["error", "smart"],
     },
   },
+  {
+    files: ["scripts/**/*.mjs", "plugins/**/*.mjs"],
+    ignores: ["scripts/sqlite-open.mjs", "**/*.test.mjs"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "NewExpression[callee.name='DatabaseSync']",
+          message:
+            "Use openSqlite() from scripts/sqlite-open.mjs instead of new DatabaseSync() directly.",
+        },
       ],
     },
   },

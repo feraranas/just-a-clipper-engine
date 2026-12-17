@@ -1,28 +1,56 @@
 // Optional browser acceptance check. Only temporary databases, logs, and a private Chrome profile.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { once } from "node:events";
+import { existsSync } from "node:fs";
 import { mkdtemp, mkdir, writeFile, appendFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { DatabaseSync } from "node:sqlite";
+import { openSqlite } from "./sqlite-open.mjs";
+import { createJobStore } from "../plugins/audiogram-helper/job-store.mjs";
 import { createPublishingServer } from "./publishing-server.mjs";
 import { createJobDebugReader } from "./job-debug-store.mjs";
 
+const evidenceFlagIndex = process.argv.indexOf("--evidence-dir");
+const evidenceDir =
+  (evidenceFlagIndex >= 0 ? process.argv[evidenceFlagIndex + 1] : null) ??
+  process.env.JOB_DEBUG_EVIDENCE_DIR ??
+  "/tmp";
+await mkdir(evidenceDir, { recursive: true });
+
+function resolveChromePath() {
+  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
+  const macChrome =
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+  if (existsSync(macChrome)) return macChrome;
+  for (const bin of ["google-chrome", "chromium", "chromium-browser"]) {
+    try {
+      const found = execFileSync("which", [bin], { encoding: "utf8" }).trim();
+      if (found) return found;
+    } catch {
+      /* continue searching */
+    }
+  }
+  throw new Error(
+    "No Chrome/Chromium binary found; set CHROME_PATH to run job-debug-browser-check.",
+  );
+}
+
 const root = await mkdtemp(join(tmpdir(), "job-console-browser-"));
 const id = "92fd058e-e006-4f69-bce7-c267983fdec8",
-  other = "318e8889-e34f-4f37-a393-4fcf69be1c90";
+  other = "318e8889-e34f-4f37-a393-4fcf69be1c90",
+  stoppedJob = "42000000-e34f-4f37-a393-4fcf69be1c90";
 const path = join(root, "jobs.sqlite"),
   runs = join(root, "runs");
-const db = new DatabaseSync(path);
-db.exec(`CREATE TABLE jobs(job_id TEXT PRIMARY KEY,video_id TEXT,status TEXT,created_at TEXT,updated_at TEXT,result_json TEXT,capture_health TEXT);
-CREATE TABLE event_outbox(event_id TEXT,job_id TEXT,event_name TEXT,sequence INTEGER,timestamp TEXT);
-CREATE TABLE event_subscriptions(id TEXT,job_id TEXT,event_name TEXT,state TEXT,expires_at INTEGER);
-CREATE TABLE event_deliveries(id TEXT,event_id TEXT,subscription_id TEXT,status TEXT,attempts INTEGER,last_code TEXT,http_status INTEGER,acked_at INTEGER);`);
-const insert = db.prepare("INSERT INTO jobs VALUES(?,?,?,?,?,?,?)");
+createJobStore(path, { eventsEnabled: true }).close();
+const db = openSqlite(path);
+const insert = db.prepare(
+  "INSERT INTO jobs(job_id,video_id,source_url,status,created_at,updated_at,result_json,capture_health) VALUES(?,?,?,?,?,?,?,?)",
+);
 insert.run(
   id,
   "fUlMxqntE74",
+  "https://www.youtube.com/watch?v=fUlMxqntE74",
   "partial",
   "2026-11-05 21:11:07",
   "2026-11-05 21:16:07",
@@ -36,37 +64,97 @@ insert.run(
 insert.run(
   other,
   "videoB",
+  "https://www.youtube.com/watch?v=videoB",
   "running",
   "2026-11-05 20:00:00",
   "2026-11-05 20:00:00",
   JSON.stringify({ title: "Second job — isolation check" }),
   "complete",
 );
+insert.run(
+  stoppedJob,
+  "videoC",
+  "https://www.youtube.com/watch?v=videoC",
+  "complete",
+  "2026-11-05 19:00:00",
+  "2026-11-05 19:05:00",
+  JSON.stringify({
+    title: "Third job — stopped callback check",
+    artifactPaths: ["three.mp4"],
+  }),
+  "complete",
+);
+const now = Date.now();
+db.prepare(
+  "INSERT INTO event_outbox(event_id,job_id,sequence,event_name,timestamp,envelope_json) VALUES(?,?,?,?,?,?)",
+).run(
+  "event-stopped",
+  stoppedJob,
+  1,
+  "audiogram.job.finished",
+  "2026-11-05T19:05:00Z",
+  "{}",
+);
+db.prepare(
+  "INSERT INTO event_subscriptions(id,owner_id,job_id,event_name,callback_url,state,version,expires_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+).run(
+  "sub-stopped",
+  "local-owner",
+  stoppedJob,
+  "audiogram.job.finished",
+  "https://example.test/webhook",
+  "active",
+  1,
+  now + 86400000,
+  now,
+  now,
+);
+db.prepare(
+  "INSERT INTO event_deliveries(id,subscription_id,event_id,sequence,status,attempts,next_attempt_at,last_code,http_status,acked_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+).run(
+  "delivery-stopped",
+  "sub-stopped",
+  "event-stopped",
+  1,
+  "stopped",
+  8,
+  now,
+  "attempts_exhausted",
+  500,
+  null,
+);
 for (let i = 0; i < 4; i++) {
   const name = i === 3 ? "audiogram.job.finished" : "audiogram.job.progress";
-  db.prepare("INSERT INTO event_outbox VALUES(?,?,?,?,?)").run(
-    "event-" + i,
-    id,
-    name,
-    i + 1,
-    "2026-11-05T21:16:07Z",
-  );
-  db.prepare("INSERT INTO event_subscriptions VALUES(?,?,?,?,?)").run(
+  db.prepare(
+    "INSERT INTO event_outbox(event_id,job_id,sequence,event_name,timestamp,envelope_json) VALUES(?,?,?,?,?,?)",
+  ).run("event-" + i, id, i + 1, name, "2026-11-05T21:16:07Z", "{}");
+  db.prepare(
+    "INSERT INTO event_subscriptions(id,owner_id,job_id,event_name,callback_url,state,version,expires_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+  ).run(
     "sub-" + i,
+    "local-owner",
     id,
     name,
+    "https://example.test/webhook",
     "active",
-    Date.now() + 86400000,
+    1,
+    now + 86400000,
+    now,
+    now,
   );
-  db.prepare("INSERT INTO event_deliveries VALUES(?,?,?,?,?,?,?,?)").run(
+  db.prepare(
+    "INSERT INTO event_deliveries(id,subscription_id,event_id,sequence,status,attempts,next_attempt_at,last_code,http_status,acked_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+  ).run(
     "delivery-" + i,
-    "event-" + i,
     "sub-" + i,
+    "event-" + i,
+    i + 1,
     "acked",
     i === 2 ? 2 : 1,
+    now,
     null,
     200,
-    Date.now(),
+    now,
   );
 }
 db.close();
@@ -157,9 +245,7 @@ const waitFor = async (expression) => {
 try {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${server.address().port}`;
-  const chromePath =
-    process.env.CHROME_PATH ??
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+  const chromePath = resolveChromePath();
   chrome = spawn(
     chromePath,
     [
@@ -216,9 +302,17 @@ try {
     mobile: false,
   });
   await command("Page.navigate", { url: base + "/debug/jobs" });
-  await waitFor("document.querySelectorAll('.job-card').length===2");
+  await waitFor("document.querySelectorAll('.job-card').length===3");
   assert.match(await evaluate("document.body.innerText"), /Choose a job/);
-  await evaluate("document.querySelector('.job-card').click()");
+  await evaluate("document.querySelectorAll('.job-card')[2].click()");
+  await waitFor(
+    "document.querySelector('.job-heading').innerText.includes('Third job')",
+  );
+  assert.match(
+    await evaluate("document.querySelector('.job-view').innerText"),
+    /stopped/i,
+  );
+  await evaluate("document.querySelectorAll('.job-card')[0].click()");
   await waitFor("document.querySelectorAll('tbody tr').length===12");
   assert.match(await evaluate("document.body.innerText"), /RENDER_FAILED/);
   // Exact filter removes other statuses; expanded details remain open after refresh.
@@ -276,11 +370,10 @@ try {
     "[...document.querySelectorAll('button')].find(e=>e.textContent==='Resume updates').click()",
   );
   await waitFor("document.querySelector('tbody').innerText.includes('38')");
+  const desktopPath = join(evidenceDir, "desktop.png");
+  const mobilePath = join(evidenceDir, "mobile.png");
   const screenshot = await command("Page.captureScreenshot", { format: "png" });
-  await writeFile(
-    "/tmp/audiogram-job-console-desktop.png",
-    Buffer.from(screenshot.data, "base64"),
-  );
+  await writeFile(desktopPath, Buffer.from(screenshot.data, "base64"));
   await evaluate("[...document.querySelectorAll('[role=tab]')][1].click()");
   await waitFor(
     "document.body.innerText.includes('Historical attempt details are unavailable')",
@@ -313,7 +406,7 @@ try {
     await evaluate("document.documentElement.scrollWidth <= window.innerWidth"),
   );
   await writeFile(
-    "/tmp/audiogram-job-console-mobile.png",
+    mobilePath,
     Buffer.from(
       (await command("Page.captureScreenshot", { format: "png" })).data,
       "base64",
@@ -332,12 +425,30 @@ try {
     "Debug jobs ↗",
   );
   assert.deepEqual(errors, []);
-  console.log(
-    "PASS browser: recent jobs, filters, expansion, live append, deliveries, job isolation, stale read, mobile layout, publishing navigation.",
+  const summary = {
+    checks: {
+      recentJobs: true,
+      stoppedCallbackReported: true,
+      filtersAndSort: true,
+      liveAppendAndPause: true,
+      deliveriesTab: true,
+      jobIsolation: true,
+      staleReadGuard: true,
+      mobileResponsive: true,
+      publishingNavLink: true,
+      zeroConsoleExceptions: errors.length === 0,
+    },
+    screenshots: { desktop: desktopPath, mobile: mobilePath },
+    pass: true,
+  };
+  await writeFile(
+    join(evidenceDir, "checks.json"),
+    JSON.stringify(summary, null, 2) + "\n",
   );
   console.log(
-    "Screenshots: /tmp/audiogram-job-console-desktop.png /tmp/audiogram-job-console-mobile.png",
+    "PASS browser: recent jobs, stopped callback status, filters, expansion, live append, deliveries, job isolation, stale read, mobile layout, publishing navigation.",
   );
+  console.log(`Screenshots: ${desktopPath} ${mobilePath}`);
 } finally {
   if (socket?.readyState === 1) {
     await command("Browser.close").catch(() => {});

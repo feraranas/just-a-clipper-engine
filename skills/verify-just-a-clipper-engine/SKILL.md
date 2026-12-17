@@ -64,10 +64,10 @@ Removes only `public/generated/verify-$RUN_ID` and `/tmp/verify-clipper-$RUN_ID`
 
 ## Helpers
 
-- `scripts/clipctl launch | doctor | journey render-classic-fixture | cleanup` (env `RUN_ID`, `CHROME_PATH`, optional `CLIP_VERIFY_STATE`, `CLIP_VERIFY_EVIDENCE`).
+- `scripts/clipctl launch | doctor | journey <render-classic-fixture|job-debug-console|render-explainer-fixture> | cleanup` (env `RUN_ID`, `CHROME_PATH`, optional `CLIP_VERIFY_STATE`, `CLIP_VERIFY_EVIDENCE`).
 - `scripts/ui-shot.mjs URL OUT.png [WAIT_MS]`: screenshots a local page plus its text with headless Chrome (`CHROME_PATH` or system Chrome). Used for the [approval UI](features/approval-ui.md).
 - `scripts/mcp-modern.mjs URL [TOOL [JSON_ARGS]]`: calls a running MCP helper with the pinned modern-protocol client. Used for the [MCP helper](features/mcp-helper.md). Both need Node 22 and the checkout's `node_modules`.
 
 ## Maintenance
 
-Use `/maintain-verification-skill` to keep `features/` in step with the app. This skill is verification tooling only; behavior changes still follow the repo's `feature-flow-diagrams` workflow in `AGENTS.md`.
+Keep `features/` in step with the app whenever a new user-facing surface or journey is added. This skill is verification tooling only; behavior changes still follow the repo's `feature-flow-diagrams` workflow in `AGENTS.md`.
