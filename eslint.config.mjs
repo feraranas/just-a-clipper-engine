@@ -98,6 +98,24 @@ export default [
     },
   },
   {
+    files: ["plugins/audiogram-helper/*-runner.mjs"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "node:child_process",
+              importNames: ["spawn"],
+              message:
+                "Use launchWorkerProcess() from ./worker-process.mjs instead of spawning directly in MCP runners.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["public/**/*.mjs", "plugins/audiogram-helper/ui/**/*.mjs"],
     languageOptions: {
       globals: {

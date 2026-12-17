@@ -1,6 +1,7 @@
 import { isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveStorageConfig } from "./storage-config.mjs";
+import { assertLiveMutationAllowed } from "./live-mutation-guard.mjs";
 import { resolveInstagramConfig } from "./publishing-config.mjs";
 import { createInstagramClient } from "./instagram-client.mjs";
 import { acquireWorkerLock } from "./publishing-execution.mjs";
@@ -67,7 +68,14 @@ export const runRecoveryCli = async (
       artifactRoot: storage.artifactRoot,
     };
     const path = args["--db"] ?? storage.publishingDb;
-    if (args["--apply"]) lock = await acquireLock(path);
+    if (args["--apply"]) {
+      assertLiveMutationAllowed({
+        environment,
+        targetDbPath: path,
+        operation: "publishing-recover --apply",
+      });
+      lock = await acquireLock(path);
+    }
     store = makeStore(path);
     const inspection = await inspectRecovery({
       store,

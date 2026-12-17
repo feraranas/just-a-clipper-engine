@@ -1,5 +1,5 @@
-import { spawn } from "node:child_process";
 import { join } from "node:path";
+import { launchWorkerProcess } from "./worker-process.mjs";
 import {
   candidateDependencies,
   reviewDatabase,
@@ -14,7 +14,7 @@ import { parseYouTubeVideoUrl } from "../../scripts/youtube-url-core.mjs";
 export function createCandidateReviewRunner({
   projectRoot,
   environment = process.env,
-  launch = spawn,
+  launch,
 }) {
   const access = (operation) => {
     const store = createCandidateReviewStore(reviewDatabase(environment));
@@ -25,11 +25,6 @@ export function createCandidateReviewRunner({
     }
   };
   const start = (requestId, args) => {
-    const child = launch(
-      process.execPath,
-      [join(projectRoot, "scripts/candidate-review-run.mjs"), ...args],
-      { cwd: projectRoot, env: environment, stdio: "ignore" },
-    );
     const finish = () =>
       access((s) => {
         const current = s.get(requestId);
@@ -41,8 +36,15 @@ export function createCandidateReviewRunner({
               "Processing ended before a complete review was saved. Inspect before retrying.",
           });
       });
-    child.once("error", finish);
-    child.once("exit", finish);
+    launchWorkerProcess({
+      args: [join(projectRoot, "scripts/candidate-review-run.mjs"), ...args],
+      cwd: projectRoot,
+      environment,
+      stdio: "ignore",
+      ...(launch ? { spawnProcess: launch } : {}),
+      onSpawnError: finish,
+      onExit: finish,
+    });
   };
   return {
     async prepare({ url, requestId }) {

@@ -1,8 +1,8 @@
 import { resolveTemplateSelection } from "../../src/templates/catalog.mjs";
-import { spawn } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 import { constants } from "node:fs";
 import process from "node:process";
+import { launchWorkerProcess } from "./worker-process.mjs";
 import { parseYouTubeVideoUrl } from "../../scripts/youtube-url-core.mjs";
 import {
   validateCliResult,
@@ -24,7 +24,7 @@ export function createLocalRunner({
   projectRoot,
   workerPath,
   diagnosticsRoot = process.env.AUDIOGRAM_DIAGNOSTICS_ROOT,
-  spawnProcess = spawn,
+  spawnProcess,
   environment = process.env,
   eventsEnabled = false,
   jobStorePath,
@@ -116,20 +116,17 @@ export function createLocalRunner({
       stdoutFd = stderrFd = undefined;
     }
     try {
-      const childEnvironment = {
-        ...environment,
+      const extraEnv = {
         AUDIOGRAM_PROJECT_ROOT: projectRoot,
         AUDIOGRAM_DIAGNOSTICS_ROOT: diagnostics.root,
         ...(diagnosticsIncomplete
           ? { AUDIOGRAM_DIAGNOSTICS_INCOMPLETE: "1" }
           : {}),
+        ...(jobStorePath ? { AUDIOGRAM_JOB_STORE: jobStorePath } : {}),
+        ...(eventsEnabled ? { AUDIOGRAM_EVENT_CAPTURE_ENABLED: "1" } : {}),
       };
-      delete childEnvironment.AUDIOGRAM_EVENT_SECRET_KEY;
-      if (jobStorePath) childEnvironment.AUDIOGRAM_JOB_STORE = jobStorePath;
-      if (eventsEnabled) childEnvironment.AUDIOGRAM_EVENT_CAPTURE_ENABLED = "1";
-      const child = spawnProcess(
-        process.execPath,
-        [
+      const child = launchWorkerProcess({
+        args: [
           workerPath,
           "--job-id",
           job.jobId,
@@ -142,26 +139,25 @@ export function createLocalRunner({
           "--variation",
           job.selection.variationId,
         ],
-        {
-          cwd: projectRoot,
-          detached: true,
-          shell: false,
-          stdio: ["ignore", stdoutFd ?? "ignore", stderrFd ?? "ignore"],
-          env: childEnvironment,
+        cwd: projectRoot,
+        environment,
+        extraEnv,
+        detached: true,
+        stdio: ["ignore", stdoutFd ?? "ignore", stderrFd ?? "ignore"],
+        requirePid: true,
+        ...(spawnProcess ? { spawnProcess } : {}),
+        onSpawnError: () => {
+          void recordFailure(
+            job.jobId,
+            "worker",
+            "WORKER_START_FAILED",
+            "Worker could not be started.",
+          ).catch(() => {});
         },
-      );
+      });
       if (stdoutFd !== undefined) closeSync(stdoutFd);
       if (stderrFd !== undefined) closeSync(stderrFd);
       stdoutFd = stderrFd = undefined;
-      child.once?.("error", () => {
-        void recordFailure(
-          job.jobId,
-          "worker",
-          "WORKER_START_FAILED",
-          "Worker could not be started.",
-        ).catch(() => {});
-      });
-      if (!child.pid) throw new Error("Worker could not be started.");
       jobStore.markRunning(job.jobId, child.pid);
       child.unref();
     } catch {

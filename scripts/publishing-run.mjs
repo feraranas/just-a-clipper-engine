@@ -1,4 +1,5 @@
 import { resolveStorageConfig } from "./storage-config.mjs";
+import { assertLiveMutationAllowed } from "./live-mutation-guard.mjs";
 import { isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveInstagramConfig } from "./publishing-config.mjs";
@@ -61,6 +62,16 @@ export const runPublishingCli = async (
   let ledger, execution, lock;
   try {
     const args = parse(argv);
+    const storage = resolveStorageConfig(environment);
+    if (args["--live"]) {
+      args["--db"] ??= storage.publishingDb;
+      args["--project-root"] ??= process.cwd();
+      assertLiveMutationAllowed({
+        environment,
+        targetDbPath: args["--db"],
+        operation: "publishing:run --live",
+      });
+    }
     const config = resolveInstagramConfig(environment);
     const client = makeClient(config);
     if (args["--check-account"]) {
@@ -73,9 +84,6 @@ export const runPublishingCli = async (
       output({ status: "account_verified", ...identity });
       return 0;
     }
-    const storage = resolveStorageConfig(environment);
-    args["--db"] ??= storage.publishingDb;
-    args["--project-root"] ??= process.cwd();
     // Existing approved ledger required. realpath in lock acquisition refuses a
     // misspelled/nonexistent DB instead of creating a silently empty queue.
     lock = await acquireWorkerLock(args["--db"]);

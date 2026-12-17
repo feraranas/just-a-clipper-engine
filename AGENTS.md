@@ -24,7 +24,8 @@ skills/verify-just-a-clipper-engine/scripts/clipctl doctor
 skills/verify-just-a-clipper-engine/scripts/clipctl journey render-classic-fixture
 skills/verify-just-a-clipper-engine/scripts/clipctl journey job-debug-console
 skills/verify-just-a-clipper-engine/scripts/clipctl journey render-explainer-fixture
+skills/verify-just-a-clipper-engine/scripts/clipctl journey mcp-events
 skills/verify-just-a-clipper-engine/scripts/clipctl cleanup
 ```
 
-These run offline with no OAuth, LLM, YouTube, or Instagram calls. Never run `publishing:run --live` or `publishing-recover.mjs --apply` against a real ledger for verification. Feature recipes and unproved surfaces are mapped in `skills/verify-just-a-clipper-engine/features/README.md`.
+These run offline with `AUDIOGRAM_VERIFY_OFFLINE=1` (which mechanically blocks `publishing:run --live` and `publishing-recover.mjs --apply`) and make no OAuth, LLM, YouTube, or Instagram calls. Feature recipes and unproved surfaces are mapped in `skills/verify-just-a-clipper-engine/features/README.md`.

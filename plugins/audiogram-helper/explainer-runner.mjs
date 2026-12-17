@@ -1,9 +1,9 @@
-import { spawn } from "node:child_process";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { runExplainerRequest } from "../../scripts/explainer/run.mjs";
 import { resolveStorageConfig } from "../../scripts/storage-config.mjs";
+import { launchWorkerProcess } from "./worker-process.mjs";
 export class ScriptApprovalRequiredError extends Error {
   constructor() {
     super("Approve the exact current script before starting narration.");
@@ -12,7 +12,7 @@ export class ScriptApprovalRequiredError extends Error {
 export function createExplainerRunner({
   projectRoot,
   environment = process.env,
-  launch = spawn,
+  launch,
   requestRunner = runExplainerRequest,
 }) {
   return {
@@ -81,69 +81,60 @@ export function createExplainerRunner({
         flag: "wx",
         mode: 0o600,
       });
-      const child = launch(
-        process.execPath,
-        [join(projectRoot, "scripts/explainer/run.mjs"), "--request", request],
-        {
-          cwd: projectRoot,
-          env: environment,
-          stdio: ["ignore", "pipe", "pipe"],
-        },
-      );
-      let outputText = "";
-      child.stdout?.on("data", (chunk) => {
-        if (outputText.length <= 8 * 1024 * 1024)
-          outputText += chunk.toString();
-      });
-      let errorText = "";
-      child.stderr?.on("data", (chunk) => {
-        if (errorText.length < 4096)
-          errorText += chunk.toString().slice(0, 4096 - errorText.length);
-      });
       const save = (value) =>
         writeFile(outcome, JSON.stringify(value), { mode: 0o600 }).catch(
           () => {},
         );
-      child.once("error", () =>
-        save({ state: "failed", message: "Worker failed to start" }),
-      );
-      child.once("close", (code) => {
-        let queueState;
-        if (code === 0 && args.action === "render") {
-          try {
-            queueState = JSON.parse(outputText).publishingQueue?.state;
-          } catch {
-            /* report uncertain */
+      launchWorkerProcess({
+        args: [
+          join(projectRoot, "scripts/explainer/run.mjs"),
+          "--request",
+          request,
+        ],
+        cwd: projectRoot,
+        environment,
+        stdio: ["ignore", "pipe", "pipe"],
+        ...(launch ? { spawnProcess: launch } : {}),
+        onSpawnError: () =>
+          save({ state: "failed", message: "Worker failed to start" }),
+        onClose: (code, { stdout, stderr }) => {
+          let queueState;
+          if (code === 0 && args.action === "render") {
+            try {
+              queueState = JSON.parse(stdout).publishingQueue?.state;
+            } catch {
+              /* report uncertain */
+            }
           }
-        }
-        const queueFailure =
-          code === 0 &&
-          args.action === "render" &&
-          ![
-            "queued",
-            "approved",
-            "uploading",
-            "container_created",
-            "processing",
-            "published",
-            "failed",
-            "unknown",
-          ].includes(queueState);
-        save({
-          state:
-            code !== 0
-              ? "failed"
-              : queueFailure
-                ? "queue_registration_failed"
-                : "complete",
-          message:
-            code !== 0
-              ? "Inspect saved progress and local worker diagnostics"
-              : queueFailure
-                ? "Render saved; inspect progress and use queue_render to reconcile its local approval queue entry."
-                : "Read saved progress",
-          diagnostic: errorText,
-        });
+          const queueFailure =
+            code === 0 &&
+            args.action === "render" &&
+            ![
+              "queued",
+              "approved",
+              "uploading",
+              "container_created",
+              "processing",
+              "published",
+              "failed",
+              "unknown",
+            ].includes(queueState);
+          save({
+            state:
+              code !== 0
+                ? "failed"
+                : queueFailure
+                  ? "queue_registration_failed"
+                  : "complete",
+            message:
+              code !== 0
+                ? "Inspect saved progress and local worker diagnostics"
+                : queueFailure
+                  ? "Render saved; inspect progress and use queue_render to reconcile its local approval queue entry."
+                  : "Read saved progress",
+            diagnostic: stderr,
+          });
+        },
       });
       return {
         reviewId: args.reviewId,
