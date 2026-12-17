@@ -1,5 +1,5 @@
 import { realpath, lstat } from "node:fs/promises";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, relative, resolve, sep } from "node:path";
 import { storeArtifact } from "../artifact-store.mjs";
 import { enqueueCompletedArtifact } from "../publishing-completion.mjs";
 import { createPublishingLedger } from "../publishing-ledger.mjs";
