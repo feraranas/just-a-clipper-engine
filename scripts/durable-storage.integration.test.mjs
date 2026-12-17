@@ -9,7 +9,6 @@ import {
   mkdtemp,
   mkdir,
   writeFile,
-  readFile,
   rm,
   stat,
 } from "node:fs/promises";

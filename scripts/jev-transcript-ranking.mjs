@@ -40,7 +40,6 @@ const normalizeAnswers = (answers, candidates) => Object.fromEntries(candidates.
 export const rankTranscriptPackagesWithJev = async ({
   transcript,
   packages,
-  questions,
   jevClient,
   returnEvaluation = false,
 }) => {

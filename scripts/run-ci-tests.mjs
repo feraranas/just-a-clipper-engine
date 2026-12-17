@@ -16,7 +16,15 @@ export function selectTestFiles(files, skip = []) {
 }
 
 export function listTestFiles(root, dirs = TEST_DIRS) {
-  return dirs.flatMap((dir) => readdirSync(join(root, dir)).map((name) => `${dir}/${name}`));
+  const walk = (dir) => {
+    const entries = readdirSync(join(root, dir), { withFileTypes: true });
+    return entries.flatMap((entry) => {
+      const rel = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) return walk(rel);
+      return [rel];
+    });
+  };
+  return dirs.flatMap(walk);
 }
 
 function main(argv) {

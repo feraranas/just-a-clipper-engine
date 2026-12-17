@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listTestFiles, selectTestFiles } from './run-ci-tests.mjs';
 
@@ -21,4 +24,17 @@ test('covers the plugin and publishing UI tests, not just scripts/', () => {
   assert.ok(files.includes('plugins/audiogram-helper/server.test.mjs'));
   assert.ok(files.includes('public/publishing/app.test.mjs'));
   assert.ok(files.includes('scripts/run-ci-tests.test.mjs'));
+});
+
+test('discovers nested test files recursively under configured test dirs', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'run-ci-tests-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'scripts/nested'), { recursive: true });
+  writeFileSync(join(dir, 'scripts/top.test.mjs'), '');
+  writeFileSync(join(dir, 'scripts/nested/deep.test.mjs'), '');
+  writeFileSync(join(dir, 'scripts/nested/helper.mjs'), '');
+  assert.deepEqual(selectTestFiles(listTestFiles(dir, ['scripts'])), [
+    'scripts/nested/deep.test.mjs',
+    'scripts/top.test.mjs',
+  ]);
 });
