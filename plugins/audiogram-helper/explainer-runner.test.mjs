@@ -18,8 +18,6 @@ test("background startup failure is visible and scoped to its review", async (t)
       reviewId: args.reviewId,
       revision: 4,
       state: "script_approved",
-      script: { hash: "current" },
-      scriptApproval: "current",
       script: { hash: "approved" },
       scriptApproval: "approved",
     }),

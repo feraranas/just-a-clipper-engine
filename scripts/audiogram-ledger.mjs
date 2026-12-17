@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { openSqlite } from "./sqlite-open.mjs";
 
 import { canonicalJson, sha256Canonical } from "./canonical-json.mjs";
 import {
@@ -959,7 +959,11 @@ export const openAudiogramLedger = (
   const currentSelectionRecipe = validateSelectionRecipe(selectionRecipe);
   if (typeof packageVersion !== "string" || !packageVersion)
     throw new Error("packageVersion must be a nonempty string");
-  const database = new DatabaseSync(path, { timeout: 5_000 });
+  const database = openSqlite(path, {
+    wal: false,
+    foreignKeys: false,
+    synchronous: null,
+  });
   try {
     const schemaVersion = readSchemaVersion(database);
     if (schemaVersion > AUDIOGRAM_SCHEMA_VERSION) {

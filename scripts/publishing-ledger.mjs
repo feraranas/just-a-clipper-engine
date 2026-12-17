@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
+import { openSqlite } from "./sqlite-open.mjs";
 import { readPublishingHistory } from "./publishing-recovery-store.mjs";
 
 import { sanitizeErrorDiagnostic } from "./error-diagnostics.mjs";
@@ -201,8 +201,7 @@ export const createPublishingLedger = (
   dbPath,
   { now = () => new Date().toISOString() } = {},
 ) => {
-  const database = new DatabaseSync(dbPath, { timeout: 5_000 });
-  database.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+  const database = openSqlite(dbPath);
   createSchema(database);
 
   const getRow = (id) =>

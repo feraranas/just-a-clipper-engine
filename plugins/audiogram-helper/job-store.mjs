@@ -1,8 +1,6 @@
 import { resolveTemplateSelection } from "../../src/templates/catalog.mjs";
-import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
-import { chmodSync, mkdirSync, existsSync } from "node:fs";
-import path from "node:path";
+import { openSqlite } from "../../scripts/sqlite-open.mjs";
 import {
   createMcpEventStore,
   migrateMcpEventStore,
@@ -19,21 +17,11 @@ export function createJobStore(
     now,
   } = {},
 ) {
-  if (
-    !Number.isInteger(busyTimeoutMs) ||
-    busyTimeoutMs < 0 ||
-    busyTimeoutMs > 60000
-  )
-    throw new Error("Invalid SQLite busy timeout.");
-  mkdirSync(path.dirname(filename), { recursive: true, mode: 0o700 });
-  const db = new DatabaseSync(filename);
-  chmodSync(filename, 0o600);
-  chmodSync(path.dirname(filename), 0o700);
-  db.exec(
-    `PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=${busyTimeoutMs};`,
-  );
-  for (const suffix of ["-wal", "-shm"])
-    if (existsSync(filename + suffix)) chmodSync(filename + suffix, 0o600);
+  const db = openSqlite(filename, {
+    busyTimeoutMs,
+    ensureDir: true,
+    securePermissions: true,
+  });
   try {
     db.exec(`BEGIN IMMEDIATE;
     CREATE TABLE IF NOT EXISTS jobs (

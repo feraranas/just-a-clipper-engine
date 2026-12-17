@@ -344,7 +344,7 @@ const readAndValidateManifest = async (
   let manifestText;
   try {
     manifestText = await readFile(manifestPath, "utf8");
-  } catch (error) {
+  } catch {
     throw invalidPackage(
       projectRoot,
       directory,

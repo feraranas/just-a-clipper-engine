@@ -1,63 +1,23 @@
-import { DatabaseSync } from "node:sqlite";
+import { openSqlite } from "./sqlite-open.mjs";
 import { constants } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { normalizePipelineEvent } from "./pipeline-logger.mjs";
+import {
+  JOB_FAILURE_CODES,
+  JOB_STAGES,
+  JOB_STATUSES,
+} from "../plugins/audiogram-helper/job-stages.mjs";
+import { EVENT_NAMES } from "../plugins/audiogram-helper/mcp-event-contract.mjs";
+import { DELIVERY_CODES } from "../plugins/audiogram-helper/mcp-delivery-store.mjs";
 
 const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const statuses = [
-  "queued",
-  "running",
-  "complete",
-  "partial",
-  "failed",
-  "no_clips",
-];
-const stages = [
-  "worker",
-  "intake",
-  "metadata",
-  "setup",
-  "transcript",
-  "selection",
-  "jev",
-  "assets",
-  "render",
-  "artifact_verification",
-];
-const failureCodes = new Set([
-  "WORKER_FAILED",
-  "WORKER_PROCESS_FAILED",
-  "CLI_CONTRACT_INVALID",
-  "WORKER_EXITED",
-  "INTAKE_FAILED",
-  "INVALID_URL",
-  "METADATA_FAILED",
-  "PIPELINE_SETUP_FAILED",
-  "TRANSCRIPT_FAILED",
-  "SELECTION_FAILED",
-  "SELECTION_INVALID_CUE",
-  "SELECTION_INVALID_OUTPUT",
-  "JEV_FAILED",
-  "ASSET_FAILED",
-  "RENDER_FAILED",
-  "ARTIFACT_VERIFICATION_FAILED",
-  "NO_VERIFIED_ARTIFACTS",
-  "PROCESSING_FAILED",
-]);
-const deliveryCodes = new Set([
-  "timeout",
-  "network_error",
-  "unsafe_destination",
-  "response_too_large",
-  "invalid_event",
-  "secret_unavailable",
-  "ARTIFACT_UNAVAILABLE",
-  "delivery_failed",
-  "attempts_exhausted",
-]);
-const eventNames = ["audiogram.job.progress", "audiogram.job.finished"];
+const statuses = JOB_STATUSES;
+const stages = JOB_STAGES;
+const failureCodes = new Set(JOB_FAILURE_CODES);
+const deliveryCodes = new Set(DELIVERY_CODES);
+const eventNames = EVENT_NAMES;
 export const debugError = (code, status = 400) =>
   Object.assign(new Error(code), { code, status });
 const invalid = () => debugError("Invalid diagnostic request");
@@ -148,8 +108,7 @@ export function createJobDebugReader({
   function read(operation) {
     let db;
     try {
-      db = new DatabaseSync(jobsDbPath, { readOnly: true });
-      db.exec("PRAGMA query_only=ON; PRAGMA busy_timeout=1000");
+      db = openSqlite(jobsDbPath, { readOnly: true, busyTimeoutMs: 1000 });
       return operation(db);
     } catch (error) {
       if (error.status) throw error;

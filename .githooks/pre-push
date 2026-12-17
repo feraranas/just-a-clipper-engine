@@ -4,6 +4,6 @@ set -eu
 echo "Running pre-push verification..."
 npm run verify:feature-docs
 npm run lint
-npm run test:ci -- --skip scripts/publishing-server.test.mjs
+npm run test:ci
 git diff --check
 echo "Pre-push verification passed."

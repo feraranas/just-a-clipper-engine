@@ -87,7 +87,9 @@ const call = (baseUrl, method, path, body) =>
           let parsed = data;
           try {
             parsed = data ? JSON.parse(data) : null;
-          } catch {}
+          } catch {
+            parsed = data;
+          }
           resolve({
             status: res.statusCode,
             headers: res.headers,

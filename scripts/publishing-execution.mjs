@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { sanitizePublishingDiagnostic } from "./publishing-diagnostics.mjs";
-import { DatabaseSync } from "node:sqlite";
+import { openSqlite } from "./sqlite-open.mjs";
 import { recoverySchema } from "./publishing-recovery-store.mjs";
 import { mkdir, open, readFile, unlink, rmdir, realpath } from "node:fs/promises";
 
@@ -17,8 +17,8 @@ const states = { claimed: "uploading", create_requested: "uploading", container_
 const map = (row) => row && ({ id: row.id, itemId: row.item_id, phase: row.phase, containerId: row.container_id, uploadUri: row.upload_uri, mediaId: row.media_id, errorCode: row.error_code, safeToRetry: row.safe_to_retry === 1, sequence: row.sequence });
 
 export const createPublishingExecution = (dbPath) => {
-  const db = new DatabaseSync(dbPath, { timeout: 5000 });
-  db.exec(`PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;
+  const db = openSqlite(dbPath);
+  db.exec(`
     CREATE TABLE IF NOT EXISTS publishing_attempts (
       sequence INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
       item_id TEXT NOT NULL REFERENCES publishing_items(id), phase TEXT NOT NULL,

@@ -69,7 +69,7 @@ export const artifactLocation = async (
     if ((await realpath(path)) !== path || !(await stat(path)).isFile())
       throw unavailable();
     if (durable) {
-      const [_, videoHash, manifestHash] = reference.split("/");
+      const [, videoHash, manifestHash] = reference.split("/");
       if ((await hashFile(path)) !== `sha256:${videoHash}`) throw unavailable();
       const sidecar = join(
         root,
