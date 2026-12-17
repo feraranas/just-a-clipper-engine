@@ -12,8 +12,15 @@ Discover a topic from a public YouTube video and create a researched narrated ex
 and illustrated examples to explain one selected idea. Preserve source
 passages so the user can check the script before voice generation.
 
-This document proposes behavior. It does not describe a completed feature.
-The user approved the direction and requested this written design.
+This document is the multi-milestone umbrella design (`V1`–`V3`). Several V1 implementation slices are already shipped and reconciled separately:
+- `docs/features/explainer-candidate-review.md` (`COMPLETE`)
+- `docs/features/candidate-review-retry.md` (`COMPLETE`)
+- `docs/features/explainer-scenes-workflow.md` (`COMPLETE`)
+- `docs/features/explainer-plugin-selection.md` (`COMPLETE`)
+- `docs/features/explainer-source-recovery.md` (`COMPLETE`)
+- `docs/features/explainer-narration-preflight.md` (`COMPLETE`)
+- `docs/features/explainer-publishing-queue.md` (`COMPLETE`)
+
 The user approved the original direction on 2026-10-11.
 The user clarified research scope on 2026-10-13. Review of this revision is pending. Complexity is acceptable when it
 improves explanation quality, control, or reliable production.

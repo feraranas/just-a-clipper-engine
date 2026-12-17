@@ -64,7 +64,7 @@ Removes only `public/generated/verify-$RUN_ID` and `/tmp/verify-clipper-$RUN_ID`
 
 ## Helpers
 
-- `scripts/clipctl launch | doctor | journey <render-classic-fixture|job-debug-console|render-explainer-fixture> | cleanup` (env `RUN_ID`, `CHROME_PATH`, optional `CLIP_VERIFY_STATE`, `CLIP_VERIFY_EVIDENCE`).
+- `scripts/clipctl launch | doctor | journey <render-classic-fixture|job-debug-console|render-explainer-fixture|mcp-events> | cleanup` (env `RUN_ID`, `CHROME_PATH`, optional `CLIP_VERIFY_STATE`, `CLIP_VERIFY_EVIDENCE`).
 - `scripts/ui-shot.mjs URL OUT.png [WAIT_MS]`: screenshots a local page plus its text with headless Chrome (`CHROME_PATH` or system Chrome). Used for the [approval UI](features/approval-ui.md).
 - `scripts/mcp-modern.mjs URL [TOOL [JSON_ARGS]]`: calls a running MCP helper with the pinned modern-protocol client. Used for the [MCP helper](features/mcp-helper.md). Both need Node 22 and the checkout's `node_modules`.
 

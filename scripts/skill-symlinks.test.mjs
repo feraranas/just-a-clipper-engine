@@ -45,3 +45,18 @@ test("every repo-local skill in skills/ is symlinked and readable from .agents, 
     }
   }
 });
+
+test("no broken symlinks exist under .agents/skills, .claude/skills, or .cursor/skills", () => {
+  for (const dir of AGENT_SKILL_DIRS) {
+    const entries = readdirSync(join(root, dir), { withFileTypes: true });
+    for (const entry of entries) {
+      const fullPath = join(root, dir, entry.name);
+      if (entry.isSymbolicLink()) {
+        assert.ok(
+          existsSync(fullPath),
+          `Broken skill symlink: ${dir}/${entry.name}`,
+        );
+      }
+    }
+  }
+});

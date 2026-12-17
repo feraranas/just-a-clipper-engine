@@ -14,8 +14,14 @@ The existing stage logger records progress facts. A durable dispatcher sends
 those facts to the callback supplied by ChatGPT. The subscribed chat reports
 meaningful progress and the final result without another user prompt.
 
-This is an approved design, not implemented behavior. The user requested this
-extension and approved it on 2026-10-25, then requested an implementation plan.
+This umbrella note stays `IN_PROGRESS` until live unsolicited ChatGPT progress/finish behavior is demonstrated end-to-end. The local backend slices are already shipped and reconciled separately:
+- `docs/features/mcp-events-protocol.md` (`COMPLETE`)
+- `docs/features/mcp-events-contract.md` (`COMPLETE`)
+- `docs/features/mcp-events-capture.md` (`COMPLETE`)
+- `docs/features/mcp-events-delivery.md` (`COMPLETE`)
+- `docs/features/job-debug-console.md` (`COMPLETE`)
+
+The user requested this extension and approved it on 2026-10-25, then requested an implementation plan.
 The user authorized implementation on 2026-10-25. Slice notes record progress;
 the complete subscription-to-chat experience is not yet implemented or verified.
 
