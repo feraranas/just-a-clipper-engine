@@ -2,6 +2,7 @@
 # clipctl — build and drive the Audiogram (Remotion) renderer offline for verification.
 # Resolves its own real path, so it works via skills/, .cursor/skills/ or .claude/skills/.
 set -euo pipefail
+export AUDIOGRAM_VERIFY_OFFLINE=1
 SELF="$(readlink -f "${BASH_SOURCE[0]}")"
 SKILL_DIR="$(cd "$(dirname "$SELF")/.." && pwd)"
 REPO="$(git -C "$SKILL_DIR" rev-parse --show-toplevel)"

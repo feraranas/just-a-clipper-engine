@@ -28,8 +28,16 @@ jobs:
       - run: npm ci
       - run: npm run verify:feature-docs
       - run: npm run lint
+      - run: npm run debug:build
       - name: Run CI-safe tests
         run: npm run test:ci
+      - name: Run offline MCP events verification journey
+        run: |
+          export RUN_ID="ci-${{ github.run_id }}-${{ github.run_attempt }}"
+          export CLIP_VERIFY_EVIDENCE="/tmp/verify-clipper-evidence-$RUN_ID"
+          skills/verify-just-a-clipper-engine/scripts/clipctl launch
+          skills/verify-just-a-clipper-engine/scripts/clipctl journey mcp-events
+          skills/verify-just-a-clipper-engine/scripts/clipctl cleanup
       - run: git diff --check
 
   readiness:
