@@ -19,6 +19,7 @@ This directory is the maintained source for verifying user-facing behavior of ju
 - [Render audiogram template](./render-template.md): `remotion render AudiogramBasic` on the classic-v1 fixture (`clipctl journey render-classic-fixture`). **Proved.**
 - [Render animated explainer](./animated-explainer.md): `remotion render AnimatedExplainer` on `src/Explainer/sample.json` + synthetic presenter/audio fixtures (`clipctl journey render-explainer-fixture`). **Proved.**
 - [Job debug console](./job-debug-console.md): `/debug/jobs` served by `publishing-server.mjs` against real `createJobStore` SQLite schema (`clipctl journey job-debug-console`). **Proved** (real headless Chrome DOM assertions + desktop/mobile screenshots).
+- [MCP live events & webhook delivery](./mcp-events.md): `events/subscribe`, `standardwebhooks` signing, acked vs. stopped delivery states, and `job-debug-store` health agreement (`clipctl journey mcp-events`). **Proved** offline with a local signed receiver.
 - [Direct-URL pipeline](./audiogram-url.md): `npm run audiogram:url -- --url ...`. **Proved** with the heatmap selector.
 - [Playlist inbox pipeline](./youtube-inbox.md): `npm run youtube:inbox`. Needs the user's Google OAuth; only the missing-credentials path is driven.
 - [Local approval UI](./approval-ui.md): `publishing-server.mjs` on :8787, including per-item attempt history. **Proved** (API, plus page screenshots with `scripts/ui-shot.mjs`).
