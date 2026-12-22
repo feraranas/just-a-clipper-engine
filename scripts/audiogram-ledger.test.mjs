@@ -1547,3 +1547,48 @@ test("completed selections cannot be re-recorded over ready or failed package st
     "download failed",
   );
 });
+
+test("failure markers never overwrite completed package jobs, ready packages, or rendered treatments", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "audiogram-ledger-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const ledger = openAudiogramLedger(join(directory, "audiograms.sqlite"), {
+    now: () => "2026-10-01T12:00:00.000Z",
+  });
+  t.after(() => ledger.close());
+
+  ledger.syncPlaylistVideos({
+    playlistId: "PL-1",
+    packageVersion: "heatmap-v1",
+    videos: [
+      {
+        videoId: "done1",
+        title: "Done video",
+        url: "https://www.youtube.com/watch?v=done1",
+      },
+    ],
+  });
+  const job = ledger.getPackageJob("done1", "heatmap-v1");
+  ledger.recordHeatmapSelection({
+    jobId: job.id,
+    heatmap: [{ startTime: 0, endTime: 30, value: 1 }],
+    packages: [{ rank: 1, startSeconds: 0, endSeconds: 30, score: 1 }],
+  });
+  const [pkg] = ledger.listClipPackages(job.id);
+  ledger.markPackageReady({ packageId: pkg.id, assets: [] });
+  const run = ledger.ensureTreatmentRun({
+    packageId: pkg.id,
+    treatmentId: "audiogram-basic",
+    treatmentVersion: "1",
+  });
+  ledger.markTreatmentRunRendered(run.id, "out/treatments/done1.mp4");
+
+  ledger.markPackageJobFailed(job.id, "stale failure");
+  ledger.markPackageFailed(pkg.id, "stale failure");
+  ledger.markTreatmentRunFailed(run.id, "stale failure");
+
+  assert.equal(ledger.getPackageJob("done1", "heatmap-v1").status, "selection_ready");
+  assert.equal(ledger.getClipPackage(pkg.id).status, "ready");
+  const persistedRun = ledger.listTreatmentRuns(pkg.id)[0];
+  assert.equal(persistedRun.status, "rendered");
+  assert.equal(persistedRun.artifactRelativePath, "out/treatments/done1.mp4");
+});

@@ -1588,7 +1588,8 @@ export const openAudiogramLedger = (
         .prepare(
           `
         UPDATE clip_packages
-        SET status = 'failed', last_error = ?, updated_at = ? WHERE id = ?
+        SET status = 'failed', last_error = ?, updated_at = ?
+        WHERE id = ? AND status IN ('selected', 'failed')
       `,
         )
         .run(sanitizeErrorDiagnostic(error), now(), packageId);
@@ -1669,7 +1670,8 @@ export const openAudiogramLedger = (
         .prepare(
           `
         UPDATE package_jobs
-        SET status = 'failed', last_error = ?, updated_at = ? WHERE id = ?
+        SET status = 'failed', last_error = ?, updated_at = ?
+        WHERE id = ? AND status IN ('discovered', 'failed')
       `,
         )
         .run(sanitizeErrorDiagnostic(error), now(), jobId);
@@ -1763,7 +1765,8 @@ export const openAudiogramLedger = (
         .prepare(
           `
         UPDATE treatment_runs
-        SET status = 'failed', last_error = ?, updated_at = ? WHERE id = ?
+        SET status = 'failed', last_error = ?, updated_at = ?
+        WHERE id = ? AND status IN ('pending', 'failed')
       `,
         )
         .run(sanitizeErrorDiagnostic(error), now(), runId);
