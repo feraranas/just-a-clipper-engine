@@ -133,6 +133,17 @@ journey_mcp_events() {
   echo "PASS mcp-events evidence=$E"
 }
 
+journey_regressions() {
+  local E="$EVIDENCE/regressions"; mkdir -p "$E"
+  echo "node scripts/capture-regression-fixture.mjs --replay" > "$E/command.txt"
+  set +e
+  (cd "$REPO" && node scripts/capture-regression-fixture.mjs --replay) > "$E/checks.json" 2> "$E/run.log"
+  echo $? > "$E/exit-code.txt"
+  set -e
+  [ "$(cat "$E/exit-code.txt")" = 0 ] || die "regressions failed; see $E/run.log"
+  echo "PASS regressions evidence=$E"
+}
+
 cleanup() {
   case "$STAGE" in "$REPO/public/generated/verify-"*) rm -rf "$STAGE";; esac
   [ -d "$STATE" ] && { case "$STATE" in /tmp/verify-clipper-*) rm -rf "$STATE";; *) die "refusing to rm $STATE";; esac; }
@@ -146,7 +157,8 @@ case "${1:-}" in
     job-debug-console) journey_job_debug_console;;
     render-explainer-fixture) journey_render_explainer_fixture;;
     mcp-events) journey_mcp_events;;
-    *) die "journeys: render-classic-fixture | job-debug-console | render-explainer-fixture | mcp-events";;
+    regressions) journey_regressions;;
+    *) die "journeys: render-classic-fixture | job-debug-console | render-explainer-fixture | mcp-events | regressions";;
   esac;;
-  *) echo "usage: clipctl launch|doctor|journey <render-classic-fixture|job-debug-console|render-explainer-fixture|mcp-events>|cleanup  (env RUN_ID, CHROME_PATH)"; exit 2;;
+  *) echo "usage: clipctl launch|doctor|journey <render-classic-fixture|job-debug-console|render-explainer-fixture|mcp-events|regressions>|cleanup  (env RUN_ID, CHROME_PATH)"; exit 2;;
 esac

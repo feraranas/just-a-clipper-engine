@@ -48,6 +48,7 @@
   },
   "scripts": {
     "debug:build": "node scripts/build-job-debug.mjs",
+    "debug:capture-fixture": "node scripts/capture-regression-fixture.mjs",
     "debug:serve": "npm run debug:build && node --env-file-if-exists=.env scripts/publishing-server.mjs",
     "dev": "remotion studio",
     "build": "remotion bundle",
