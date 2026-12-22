@@ -1,4 +1,4 @@
-import { mkdir, writeFile, readFile } from "node:fs/promises";
+import { mkdir, writeFile, readFile, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { runExplainerRequest } from "../../scripts/explainer/run.mjs";
@@ -81,10 +81,15 @@ export function createExplainerRunner({
         flag: "wx",
         mode: 0o600,
       });
-      const save = (value) =>
-        writeFile(outcome, JSON.stringify(value), { mode: 0o600 }).catch(
-          () => {},
-        );
+      const save = async (value) => {
+        const tmp = `${outcome}.${randomUUID()}.tmp`;
+        try {
+          await writeFile(tmp, JSON.stringify(value), { mode: 0o600 });
+          await rename(tmp, outcome);
+        } catch {
+          await unlink(tmp).catch(() => {});
+        }
+      };
       launchWorkerProcess({
         args: [
           join(projectRoot, "scripts/explainer/run.mjs"),
