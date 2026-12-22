@@ -27,7 +27,7 @@ export const hashHandle = async (handle, expected) => {
       position,
     );
     if (!bytesRead) throw new Error("File changed");
-    hash.update(buffer.subarray(0, bytesRead));
+    hash.update(new Uint8Array(buffer.buffer, buffer.byteOffset, bytesRead));
     position += bytesRead;
   }
   const after = await handle.stat({ bigint: true });

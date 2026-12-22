@@ -3,7 +3,7 @@ import { promisify } from "node:util";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 const run = promisify(execFile);
 const command = async (binary, args) =>
@@ -100,6 +100,61 @@ export const verifyManifest = async (manifestPath, baseline) => {
   if (hash !== manifest.baselineSha256)
     throw new Error("Baseline file changed");
 };
+export const parseSsimScore = (stderr) => {
+  const match = stderr.match(/All:([0-9]+(?:\.[0-9]+)?)/);
+  if (!match) throw new Error("Could not parse SSIM score from ffmpeg output");
+  return Number(match[1]);
+};
+
+export const compareKeyframeSsim = async (
+  referenceDir,
+  candidateDir,
+  {
+    frames = ["frame-0.png", "frame-90.png", "frame-179.png"],
+    minSsim = 0.95,
+    measureFrame,
+  } = {},
+) => {
+  const scores = {};
+  for (const frame of frames) {
+    const refPath = join(referenceDir, frame);
+    const candPath = join(candidateDir, frame);
+    if (measureFrame) {
+      scores[frame] = await measureFrame(refPath, candPath, frame);
+    } else {
+      const { stderr } = await run(
+        "ffmpeg",
+        [
+          "-v",
+          "info",
+          "-i",
+          refPath,
+          "-i",
+          candPath,
+          "-lavfi",
+          "ssim",
+          "-f",
+          "null",
+          "-",
+        ],
+        { maxBuffer: 8 * 1024 * 1024 },
+      );
+      scores[frame] = parseSsimScore(stderr);
+    }
+  }
+  const failedFrames = Object.entries(scores)
+    .filter(([, score]) => score < minSsim)
+    .map(([frame, score]) => `${frame}=${score.toFixed(4)}`);
+  return {
+    equal: failedFrames.length === 0,
+    minSsim,
+    scores,
+    reason: failedFrames.length
+      ? `SSIM below ${minSsim}: ${failedFrames.join(", ")}`
+      : null,
+  };
+};
+
 if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
@@ -110,18 +165,39 @@ if (
         baseline: { type: "string" },
         candidate: { type: "string" },
         manifest: { type: "string" },
+        "reference-dir": { type: "string" },
+        "candidate-dir": { type: "string" },
+        "min-ssim": { type: "string" },
       },
       strict: true,
     });
-    if (!values.baseline || !values.candidate || !values.manifest)
-      throw new Error("Provide --baseline, --candidate and --manifest");
-    await verifyManifest(values.manifest, values.baseline);
-    const result = compareParityRecords(
-      await readParityRecord(values.baseline),
-      await readParityRecord(values.candidate),
-    );
-    console.log(JSON.stringify(result));
-    if (!result.equal) process.exitCode = 1;
+    if (values["reference-dir"] || values["candidate-dir"]) {
+      if (!values["reference-dir"] || !values["candidate-dir"])
+        throw new Error("Provide both --reference-dir and --candidate-dir");
+      const minSsim =
+        values["min-ssim"] !== undefined ? Number(values["min-ssim"]) : 0.95;
+      if (!Number.isFinite(minSsim) || minSsim <= 0 || minSsim > 1)
+        throw new Error("--min-ssim must be a number in (0, 1]");
+      const result = await compareKeyframeSsim(
+        values["reference-dir"],
+        values["candidate-dir"],
+        { minSsim },
+      );
+      console.log(JSON.stringify(result, null, 2));
+      if (!result.equal) process.exitCode = 1;
+    } else {
+      if (!values.baseline || !values.candidate || !values.manifest)
+        throw new Error(
+          "Provide --baseline, --candidate and --manifest (or --reference-dir and --candidate-dir)",
+        );
+      await verifyManifest(values.manifest, values.baseline);
+      const result = compareParityRecords(
+        await readParityRecord(values.baseline),
+        await readParityRecord(values.candidate),
+      );
+      console.log(JSON.stringify(result));
+      if (!result.equal) process.exitCode = 1;
+    }
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

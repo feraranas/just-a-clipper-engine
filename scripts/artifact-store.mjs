@@ -78,7 +78,12 @@ export const artifactLocation = async (
       );
       if ((await lstat(sidecar)).isSymbolicLink()) throw unavailable();
       const bytes = await readFile(sidecar);
-      if (createHash("sha256").update(bytes).digest("hex") !== manifestHash)
+      const byteView = new Uint8Array(
+        bytes.buffer,
+        bytes.byteOffset,
+        bytes.byteLength,
+      );
+      if (createHash("sha256").update(byteView).digest("hex") !== manifestHash)
         throw unavailable();
     }
     return { root, path, reference, durable };
@@ -121,7 +126,7 @@ export const storeArtifact = async ({
   let manifestBytes;
   if (manifestPath) {
     manifestBytes = await readFile(manifestPath);
-    const manifest = JSON.parse(manifestBytes);
+    const manifest = JSON.parse(manifestBytes.toString("utf8"));
     if (`sha256:${manifest.artifactHash}` !== videoHash)
       throw new Error("Manifest video hash does not match");
   } else {
@@ -134,7 +139,12 @@ export const storeArtifact = async ({
       }) + "\n",
     );
   }
-  const manifestHash = createHash("sha256").update(manifestBytes).digest("hex");
+  const manifestView = new Uint8Array(
+    manifestBytes.buffer,
+    manifestBytes.byteOffset,
+    manifestBytes.byteLength,
+  );
+  const manifestHash = createHash("sha256").update(manifestView).digest("hex");
   const videoId = videoHash.slice(7);
   const parent = await safeDirectory(root, ["artifacts", videoId]);
   const target = join(parent, manifestHash);
@@ -142,7 +152,7 @@ export const storeArtifact = async ({
   await mkdir(temporary, { mode: 0o700 });
   try {
     await copyFile(videoPath, join(temporary, "video.mp4"));
-    await writeFile(join(temporary, "video.manifest.json"), manifestBytes, {
+    await writeFile(join(temporary, "video.manifest.json"), manifestView, {
       mode: 0o600,
     });
     if (
@@ -159,9 +169,15 @@ export const storeArtifact = async ({
       if ((await hashFile(location.path)) !== videoHash)
         throw new Error("Existing artifact bundle has different bytes");
       const sidecar = join(target, "video.manifest.json");
+      const existing = await readFile(sidecar);
+      const existingView = new Uint8Array(
+        existing.buffer,
+        existing.byteOffset,
+        existing.byteLength,
+      );
       if (
         (await lstat(sidecar)).isSymbolicLink() ||
-        !(await readFile(sidecar)).equals(manifestBytes)
+        Buffer.compare(existingView, manifestView) !== 0
       )
         throw new Error("Existing artifact manifest has different bytes");
     };

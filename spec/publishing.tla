@@ -5,7 +5,7 @@
   Mirrors scripts/publishing-ledger.mjs, scripts/publishing-execution.mjs,
   and scripts/publishing-recovery-store.mjs.
 *)
-EXTENDS Naturals, Sequences
+EXTENDS Naturals, Sequences, FiniteSets
 
 CONSTANTS
   Captions,       \* Finite set of caption values, e.g. {"c1", "c2"}
@@ -50,7 +50,10 @@ HasUnusedRecovery(attemptIdx) ==
   \E i \in 1..Len(recoveries) :
     recoveries[i].oldAttemptIdx = attemptIdx /\ recoveries[i].replacementAttemptIdx = 0
 
-LatestAttempt == IF Len(attempts) = 0 THEN [phase |-> "NONE"] ELSE attempts[Len(attempts)]
+LatestAttempt ==
+  IF Len(attempts) = 0
+  THEN [phase |-> "NONE", errorCode |-> "NONE", safeToRetry |-> FALSE, containerId |-> "NONE", mediaId |-> "NONE"]
+  ELSE attempts[Len(attempts)]
 
 Init ==
   /\ itemState = "queued"
@@ -144,13 +147,19 @@ ApplyControlledRecovery ==
      \/ (itemState = "failed" /\ LatestAttempt.phase = "failed" /\ LatestAttempt.errorCode = "UPLOAD_PHASE_ERROR")
   /\ ~HasUnusedRecovery(Len(attempts))
   /\ attempts' = [attempts EXCEPT ![Len(attempts)] =
-       [@ EXCEPT !.phase = "failed", !.errorCode = "UPLOAD_PHASE_ERROR", !.safeToRetry = FALSE]]
+       [LatestAttempt EXCEPT !.phase = "failed", !.errorCode = "UPLOAD_PHASE_ERROR", !.safeToRetry = FALSE]]
   /\ recoveries' = Append(recoveries, [oldAttemptIdx |-> Len(attempts), replacementAttemptIdx |-> 0])
   /\ itemState' = "queued"
   /\ safeToRetry' = FALSE
   /\ approvedCaption' = "NONE"
   /\ approvedArtifactHash' = "NONE"
   /\ UNCHANGED <<caption, artifactHash>>
+
+Terminated ==
+  /\ \/ itemState \in {"published", "rejected", "unknown"}
+     \/ (itemState = "failed" /\ ~safeToRetry)
+     \/ Len(attempts) = MaxAttempts
+  /\ UNCHANGED vars
 
 Next ==
   \/ \E c \in Captions : UpdateCaption(c)
@@ -168,6 +177,7 @@ Next ==
   \/ Checkpoint("unknown", "OUTCOME_UNCERTAIN", FALSE)
   \/ RetrySafeFailure
   \/ ApplyControlledRecovery
+  \/ Terminated
 
 Spec == Init /\ [][Next]_vars
 

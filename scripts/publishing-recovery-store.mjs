@@ -198,7 +198,7 @@ export const readPublishingHistory = (path, itemId) => {
           .get(row.id);
         try {
           evidence = sanitizePublishingDiagnostic(
-            JSON.parse(diagnostic?.data_json ?? "{}"),
+            JSON.parse(String(diagnostic?.data_json ?? "{}")),
           );
         } catch {
           /* corrupt historical diagnostic does not erase attempt */
@@ -208,7 +208,10 @@ export const readPublishingHistory = (path, itemId) => {
         attemptId: row.id,
         createdAt: row.created_at,
         outcome: outcome(row),
-        errorCode: historyCodes.has(row.error_code) ? row.error_code : null,
+        errorCode:
+          typeof row.error_code === "string" && historyCodes.has(row.error_code)
+            ? row.error_code
+            : null,
         providerCodes: evidence.providerCodes ?? [],
         recoveredAt: recovery?.observed_at ?? null,
       };

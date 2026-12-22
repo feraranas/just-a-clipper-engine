@@ -26,11 +26,12 @@ export class SafeDiagnosticError extends Error {
 
 const errorText = (error) => {
   if (error instanceof Error) {
+    const rawStderr = "stderr" in error ? error.stderr : undefined;
     const stderr =
-      typeof error.stderr === "string"
-        ? error.stderr
-        : Buffer.isBuffer(error.stderr)
-          ? error.stderr.toString("utf8")
+      typeof rawStderr === "string"
+        ? rawStderr
+        : Buffer.isBuffer(rawStderr)
+          ? rawStderr.toString("utf8")
           : "";
     return stderr && !error.message.includes(stderr)
       ? `${error.message}\n${stderr}`

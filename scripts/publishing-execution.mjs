@@ -45,14 +45,14 @@ export const createPublishingExecution = (dbPath) => {
     getDiagnostics: (itemId) => db.prepare(`SELECT d.sequence, d.attempt_id, d.observed_at, d.data_json
       FROM publishing_diagnostics d JOIN publishing_attempts a ON a.id=d.attempt_id
       WHERE a.item_id=? ORDER BY d.sequence DESC LIMIT 100`).all(itemId).reverse().map(row => ({
-        sequence: row.sequence, attemptId: row.attempt_id, observedAt: row.observed_at, data: JSON.parse(row.data_json),
+        sequence: row.sequence, attemptId: row.attempt_id, observedAt: row.observed_at, data: JSON.parse(String(row.data_json)),
       })),
     recordDiagnostic: (attemptId, input) => transaction(() => {
       const row = db.prepare("SELECT * FROM publishing_attempts WHERE id=?").get(attemptId);
       if (!row || getAttempt(row.item_id).id !== attemptId) throw new Error("Diagnostic attempt mismatch");
       const data = sanitizePublishingDiagnostic(input);
       const phaseError = data.operation === "container_status" && data.statusCode !== "PUBLISHED"
-        && ["upload_requested", "processing"].includes(row.phase)
+        && ["upload_requested", "processing"].includes(String(row.phase))
         ? data.uploadPhase === "error" ? "UPLOAD_PHASE_ERROR"
           : data.processingPhase === "error" ? "PROCESSING_PHASE_ERROR" : null
         : null;

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "description": "Regression for commit 0736fb6: partial job with RENDER_FAILED and exhausted webhook delivery must report notification.delivery === 'stopped' (not 'degraded').",
+  "job": {
+    "jobId": "92fd058e-e006-4f69-bce7-c267983fdec8",
+    "videoId": "fUlMxqntE74",
+    "status": "partial",
+    "createdAt": "2026-11-05 21:11:07",
+    "updatedAt": "2026-11-05 21:16:07",
+    "title": "Partial job with stopped callback",
+    "artifactCount": 1,
+    "failures": [
+      {
+        "stage": "render",
+        "code": "RENDER_FAILED",
+        "packageId": "36"
+      }
+    ],
+    "diagnosticsIncomplete": false,
+    "captureHealth": "complete"
+  },
+  "outbox": [
+    {
+      "eventId": "evt-stop-1",
+      "eventName": "audiogram.job.finished",
+      "sequence": 1,
+      "timestamp": "2026-11-05T21:16:07Z"
+    }
+  ],
+  "subscriptions": [
+    {
+      "id": "sub-stop-1",
+      "eventName": "audiogram.job.finished",
+      "state": "active",
+      "version": 1,
+      "expired": false
+    }
+  ],
+  "deliveries": [
+    {
+      "id": "del-stop-1",
+      "subscriptionId": "sub-stop-1",
+      "eventId": "evt-stop-1",
+      "sequence": 1,
+      "status": "stopped",
+      "attempts": 8,
+      "lastCode": "attempts_exhausted",
+      "httpStatus": 500,
+      "acked": false
+    }
+  ],
+  "expected": {
+    "status": "partial",
+    "notificationDelivery": "stopped",
+    "failureCodes": [
+      "RENDER_FAILED"
+    ],
+    "deliveryStatuses": [
+      "stopped"
+    ],
+    "eventCount": 2
+  }
+}

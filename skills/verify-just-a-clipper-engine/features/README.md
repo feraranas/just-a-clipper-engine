@@ -20,10 +20,12 @@ This directory is the maintained source for verifying user-facing behavior of ju
 - [Render animated explainer](./animated-explainer.md): `remotion render AnimatedExplainer` on `src/Explainer/sample.json` + synthetic presenter/audio fixtures (`clipctl journey render-explainer-fixture`). **Proved.**
 - [Job debug console](./job-debug-console.md): `/debug/jobs` served by `publishing-server.mjs` against real `createJobStore` SQLite schema (`clipctl journey job-debug-console`). **Proved** (real headless Chrome DOM assertions + desktop/mobile screenshots).
 - [MCP live events & webhook delivery](./mcp-events.md): `events/subscribe`, `standardwebhooks` signing, acked vs. stopped delivery states, and `job-debug-store` health agreement (`clipctl journey mcp-events`). **Proved** offline with a local signed receiver.
+- **Offline regression fixtures:** `clipctl journey regressions` (capture new local failures with `npm run debug:capture-fixture -- --job-id <UUID> --out tests/fixtures/regressions/<name>`). **Proved** offline and enforced in `npm run test:ci`.
 - [Direct-URL pipeline](./audiogram-url.md): `npm run audiogram:url -- --url ...`. **Proved** with the heatmap selector.
 - [Playlist inbox pipeline](./youtube-inbox.md): `npm run youtube:inbox`. Needs the user's Google OAuth; only the missing-credentials path is driven.
 - [Local approval UI](./approval-ui.md): `publishing-server.mjs` on :8787, including per-item attempt history. **Proved** (API, plus page screenshots with `scripts/ui-shot.mjs`).
-- [Instagram publishing](./instagram-publish.md): `publishing:run --live`. Never drive; only argument/config guards are driven.
+- [Instagram publishing](./instagram-publish.md): `publishing:run --live`. Never drive; mechanically blocked under `AUDIOGRAM_VERIFY_OFFLINE=1` / default CI ledger.
+- [Instagram scheduled dispatcher](./instagram-dispatcher.md): `publishing:dispatch -- --live`. Never drive live; argument/config guards and offline unit suite proved.
 - [Instagram upload recovery](./instagram-recovery.md): `node scripts/publishing-recover.mjs --item ID [--apply ...]`. Guards and offline inspect codes proved with network blocked; eligible inspect and apply need a real failed upload.
 - [MCP helper](./mcp-helper.md): `npm run audiogram:mcp` on `127.0.0.1:7331/mcp`, modern protocol `2026-07-28` plus stateless legacy clients. **Proved** with the heatmap selector, on both eras.
 - [Template sample server](./template-samples.md): `npm run samples:render` / `npm run samples:serve` on :8790. Serve proved on a seeded registry; render needs macOS `say`.

@@ -1,0 +1,2 @@
+{"jobId":"92fd058e-e006-4f69-bce7-c267983fdec8","runId":"92fd058e-e006-4f69-bce7-c267983fdec8","sourceId":"fixture-event-1","timestamp":"2026-11-05T21:11:07Z","stage":"render","status":"completed","clipPackageId":35,"treatmentId":"audiogram-basic","durationMs":28000}
+{"jobId":"92fd058e-e006-4f69-bce7-c267983fdec8","runId":"92fd058e-e006-4f69-bce7-c267983fdec8","sourceId":"fixture-event-2","timestamp":"2026-11-05T21:14:07Z","stage":"render","status":"failed","clipPackageId":36,"treatmentId":"audiogram-basic","errorCode":"RENDER_FAILED"}

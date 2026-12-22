@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "lib": ["ES2023"]
+  },
+  "include": [
+    "types/node-sqlite.d.ts",
+    "scripts/sqlite-open.mjs",
+    "scripts/live-mutation-guard.mjs",
+    "scripts/storage-config.mjs",
+    "scripts/publishing-diagnostics.mjs",
+    "scripts/publishing-recovery.mjs",
+    "scripts/publishing-execution.mjs",
+    "scripts/publishing-ledger.mjs",
+    "scripts/feature-doc-readiness.mjs",
+    "scripts/verify-feature-docs.mjs",
+    "scripts/run-ci-tests.mjs",
+    "plugins/audiogram-helper/job-stages.mjs",
+    "plugins/audiogram-helper/worker-process.mjs",
+    "plugins/audiogram-helper/mcp-event-contract.mjs"
+  ]
+}

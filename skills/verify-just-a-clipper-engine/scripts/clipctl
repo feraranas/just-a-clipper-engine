@@ -60,12 +60,20 @@ journey_render_classic_fixture() {
   for f in 0 90 179; do ffmpeg -v error -y -i "$STATE/candidate.mp4" -vf "select=eq(n\,$f),scale=540:-1" -frames:v 1 "$E/frame-$f.png"; done
   ffmpeg -v error -i "$STATE/candidate.mp4" -map 0:a -f hash -hash sha256 - > "$E/audio-hash.txt"
   cp "$STATE/candidate.mp4" "$E/candidate.mp4"
+  local ref_dir="$SKILL_DIR/evidence/final/render-classic-fixture"
+  local ssim_pass="true"
+  if [ -f "$ref_dir/frame-0.png" ] && [ -f "$ref_dir/frame-90.png" ] && [ -f "$ref_dir/frame-179.png" ]; then
+    set +e
+    node "$REPO/scripts/verify-classic-parity.mjs" --reference-dir "$ref_dir" --candidate-dir "$E" --min-ssim 0.95 > "$E/ssim.json" 2>&1
+    if [ $? -ne 0 ]; then ssim_pass="false"; fi
+    set -e
+  fi
   node -e '
-    const p=require(process.argv[1]), m=require(process.argv[2]);
+    const p=require(process.argv[1]), m=require(process.argv[2]), ssimPass=process.argv[3]==="true";
     const v=p.streams.find(s=>s.codec_type==="video"), a=p.streams.find(s=>s.codec_type==="audio");
-    const checks={width:v.width===m.dimensions[0],height:v.height===m.dimensions[1],fps:v.r_frame_rate===m.fps+"/1",frames:Number(v.nb_frames)===180,codec:v.codec_name==="h264",audio:!!a};
+    const checks={width:v.width===m.dimensions[0],height:v.height===m.dimensions[1],fps:v.r_frame_rate===m.fps+"/1",frames:Number(v.nb_frames)===180,codec:v.codec_name==="h264",audio:!!a,ssim:ssimPass};
     console.log(JSON.stringify({checks,pass:Object.values(checks).every(Boolean)},null,2));
-    process.exit(Object.values(checks).every(Boolean)?0:1);' "$E/ffprobe.json" "$FIXTURE/baseline-manifest.json" > "$E/checks.json"
+    process.exit(Object.values(checks).every(Boolean)?0:1);' "$E/ffprobe.json" "$FIXTURE/baseline-manifest.json" "$ssim_pass" > "$E/checks.json"
   echo "PASS render-classic-fixture evidence=$E"
 }
 
@@ -125,6 +133,17 @@ journey_mcp_events() {
   echo "PASS mcp-events evidence=$E"
 }
 
+journey_regressions() {
+  local E="$EVIDENCE/regressions"; mkdir -p "$E"
+  echo "node scripts/capture-regression-fixture.mjs --replay" > "$E/command.txt"
+  set +e
+  (cd "$REPO" && node scripts/capture-regression-fixture.mjs --replay) > "$E/checks.json" 2> "$E/run.log"
+  echo $? > "$E/exit-code.txt"
+  set -e
+  [ "$(cat "$E/exit-code.txt")" = 0 ] || die "regressions failed; see $E/run.log"
+  echo "PASS regressions evidence=$E"
+}
+
 cleanup() {
   case "$STAGE" in "$REPO/public/generated/verify-"*) rm -rf "$STAGE";; esac
   [ -d "$STATE" ] && { case "$STATE" in /tmp/verify-clipper-*) rm -rf "$STATE";; *) die "refusing to rm $STATE";; esac; }
@@ -138,7 +157,8 @@ case "${1:-}" in
     job-debug-console) journey_job_debug_console;;
     render-explainer-fixture) journey_render_explainer_fixture;;
     mcp-events) journey_mcp_events;;
-    *) die "journeys: render-classic-fixture | job-debug-console | render-explainer-fixture | mcp-events";;
+    regressions) journey_regressions;;
+    *) die "journeys: render-classic-fixture | job-debug-console | render-explainer-fixture | mcp-events | regressions";;
   esac;;
-  *) echo "usage: clipctl launch|doctor|journey <render-classic-fixture|job-debug-console|render-explainer-fixture|mcp-events>|cleanup  (env RUN_ID, CHROME_PATH)"; exit 2;;
+  *) echo "usage: clipctl launch|doctor|journey <render-classic-fixture|job-debug-console|render-explainer-fixture|mcp-events|regressions>|cleanup  (env RUN_ID, CHROME_PATH)"; exit 2;;
 esac
