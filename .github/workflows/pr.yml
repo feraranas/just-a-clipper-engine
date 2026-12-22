@@ -38,13 +38,15 @@ jobs:
         env:
           TEAR_NO_NAMESPACES: "1"
         run: npm run test:tear
-      - name: Run offline verification journeys (MCP events + job debug console)
+      - name: Run offline verification journeys (MCP events, job debug console, approval UI, regressions)
         run: |
           export RUN_ID="ci-${{ github.run_id }}-${{ github.run_attempt }}"
           export CLIP_VERIFY_EVIDENCE="/tmp/verify-clipper-evidence-$RUN_ID"
           skills/verify-just-a-clipper-engine/scripts/clipctl launch
           skills/verify-just-a-clipper-engine/scripts/clipctl journey mcp-events
           skills/verify-just-a-clipper-engine/scripts/clipctl journey job-debug-console
+          skills/verify-just-a-clipper-engine/scripts/clipctl journey approval-ui
+          skills/verify-just-a-clipper-engine/scripts/clipctl journey regressions
           skills/verify-just-a-clipper-engine/scripts/clipctl cleanup
       - name: Upload job debug console evidence
         if: always()
@@ -52,6 +54,13 @@ jobs:
         with:
           name: job-debug-console-evidence
           path: /tmp/verify-clipper-evidence-ci-${{ github.run_id }}-${{ github.run_attempt }}/job-debug-console
+          if-no-files-found: ignore
+      - name: Upload approval UI evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: approval-ui-evidence
+          path: /tmp/verify-clipper-evidence-ci-${{ github.run_id }}-${{ github.run_attempt }}/approval-ui
           if-no-files-found: ignore
       - name: Model-check publishing TLA+ specification with TLC
         run: |

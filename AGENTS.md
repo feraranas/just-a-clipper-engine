@@ -25,6 +25,7 @@ skills/verify-just-a-clipper-engine/scripts/clipctl journey render-classic-fixtu
 skills/verify-just-a-clipper-engine/scripts/clipctl journey job-debug-console
 skills/verify-just-a-clipper-engine/scripts/clipctl journey render-explainer-fixture
 skills/verify-just-a-clipper-engine/scripts/clipctl journey mcp-events
+skills/verify-just-a-clipper-engine/scripts/clipctl journey approval-ui
 skills/verify-just-a-clipper-engine/scripts/clipctl journey regressions
 skills/verify-just-a-clipper-engine/scripts/clipctl cleanup
 ```
