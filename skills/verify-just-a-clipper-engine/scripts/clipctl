@@ -133,6 +133,18 @@ journey_mcp_events() {
   echo "PASS mcp-events evidence=$E"
 }
 
+journey_approval_ui() {
+  local E="$EVIDENCE/approval-ui"; mkdir -p "$E"
+  echo "node scripts/approval-ui-browser-check.mjs --evidence-dir $E" > "$E/command.txt"
+  set +e
+  (cd "$REPO" && CHROME_PATH="$CHROME" node scripts/approval-ui-browser-check.mjs --evidence-dir "$E") > "$E/run.log" 2>&1
+  echo $? > "$E/exit-code.txt"
+  set -e
+  [ "$(cat "$E/exit-code.txt")" = 0 ] || die "approval-ui failed; see $E/run.log"
+  [ -f "$E/checks.json" ] || die "missing $E/checks.json"
+  echo "PASS approval-ui evidence=$E"
+}
+
 journey_regressions() {
   local E="$EVIDENCE/regressions"; mkdir -p "$E"
   echo "node scripts/capture-regression-fixture.mjs --replay" > "$E/command.txt"
@@ -157,8 +169,9 @@ case "${1:-}" in
     job-debug-console) journey_job_debug_console;;
     render-explainer-fixture) journey_render_explainer_fixture;;
     mcp-events) journey_mcp_events;;
+    approval-ui) journey_approval_ui;;
     regressions) journey_regressions;;
-    *) die "journeys: render-classic-fixture | job-debug-console | render-explainer-fixture | mcp-events | regressions";;
+    *) die "journeys: render-classic-fixture | job-debug-console | render-explainer-fixture | mcp-events | approval-ui | regressions";;
   esac;;
-  *) echo "usage: clipctl launch|doctor|journey <render-classic-fixture|job-debug-console|render-explainer-fixture|mcp-events|regressions>|cleanup  (env RUN_ID, CHROME_PATH)"; exit 2;;
+  *) echo "usage: clipctl launch|doctor|journey <render-classic-fixture|job-debug-console|render-explainer-fixture|mcp-events|approval-ui|regressions>|cleanup  (env RUN_ID, CHROME_PATH)"; exit 2;;
 esac
