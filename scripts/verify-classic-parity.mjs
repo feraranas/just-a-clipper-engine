@@ -109,28 +109,38 @@ export const parseSsimScore = (stderr) => {
 export const compareKeyframeSsim = async (
   referenceDir,
   candidateDir,
-  { frames = ["frame-0.png", "frame-90.png", "frame-179.png"], minSsim = 0.95 } = {},
+  {
+    frames = ["frame-0.png", "frame-90.png", "frame-179.png"],
+    minSsim = 0.95,
+    measureFrame,
+  } = {},
 ) => {
   const scores = {};
   for (const frame of frames) {
-    const { stderr } = await run(
-      "ffmpeg",
-      [
-        "-v",
-        "info",
-        "-i",
-        join(referenceDir, frame),
-        "-i",
-        join(candidateDir, frame),
-        "-lavfi",
-        "ssim",
-        "-f",
-        "null",
-        "-",
-      ],
-      { maxBuffer: 8 * 1024 * 1024 },
-    );
-    scores[frame] = parseSsimScore(stderr);
+    const refPath = join(referenceDir, frame);
+    const candPath = join(candidateDir, frame);
+    if (measureFrame) {
+      scores[frame] = await measureFrame(refPath, candPath, frame);
+    } else {
+      const { stderr } = await run(
+        "ffmpeg",
+        [
+          "-v",
+          "info",
+          "-i",
+          refPath,
+          "-i",
+          candPath,
+          "-lavfi",
+          "ssim",
+          "-f",
+          "null",
+          "-",
+        ],
+        { maxBuffer: 8 * 1024 * 1024 },
+      );
+      scores[frame] = parseSsimScore(stderr);
+    }
   }
   const failedFrames = Object.entries(scores)
     .filter(([, score]) => score < minSsim)

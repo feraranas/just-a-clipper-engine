@@ -68,7 +68,31 @@ test("parseSsimScore extracts All score from ffmpeg stderr", () => {
   assert.throws(() => parseSsimScore("no ssim line"), /SSIM/);
 });
 
-test("compareKeyframeSsim passes identical frames and fails visually altered frames", async (t) => {
+test("compareKeyframeSsim aggregates frame scores and flags frames below threshold", async () => {
+  const ok = await compareKeyframeSsim("/ref", "/cand", {
+    frames: ["frame-0.png", "frame-90.png"],
+    minSsim: 0.95,
+    measureFrame: async () => 0.99,
+  });
+  assert.equal(ok.equal, true);
+  assert.equal(ok.reason, null);
+
+  const bad = await compareKeyframeSsim("/ref", "/cand", {
+    frames: ["frame-0.png", "frame-90.png"],
+    minSsim: 0.95,
+    measureFrame: async (_r, _c, frame) => (frame === "frame-90.png" ? 0.8 : 0.99),
+  });
+  assert.equal(bad.equal, false);
+  assert.match(bad.reason, /frame-90\.png=0\.8000/);
+});
+
+test("compareKeyframeSsim passes identical frames and fails visually altered frames with ffmpeg", async (t) => {
+  try {
+    execFileSync("ffmpeg", ["-version"], { stdio: "ignore" });
+  } catch {
+    t.skip("ffmpeg not installed on PATH");
+    return;
+  }
   const dir = mkdtempSync(join(tmpdir(), "classic-ssim-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const refDir = join(dir, "ref");
