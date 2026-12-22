@@ -45,14 +45,15 @@ export const normalizePipelineEvent = (input, timestamp) => {
 };
 
 export const createPipelineLogger = ({
-  logPath,
+  logPath = undefined,
   now = () => new Date().toISOString(),
-  onError,
-  durableSink,
+  onError = undefined,
+  durableSink = undefined,
   maxFileBytes = Number.POSITIVE_INFINITY,
 } = {}) => {
   if (typeof logPath !== "string" || !logPath.trim())
     throw new Error("logPath is required");
+  /** @type {Promise<any>} */
   let writeChain = Promise.resolve();
   return Object.freeze({
     event: (input) => {
@@ -68,7 +69,7 @@ export const createPipelineLogger = ({
               : input,
             now(),
           );
-          if (!event) return;
+          if (!event) return undefined;
           // The sink owns bounded retries and capture health; mirror health is separate.
           try {
             await durableSink?.record(event);
@@ -99,6 +100,7 @@ export const createPipelineLogger = ({
           } catch {
             /* Observability is best effort. */
           }
+          return undefined;
         }
       };
       writeChain = writeChain.then(write, write);
@@ -182,7 +184,7 @@ export const emitPipelineEvent = async (onEvent, event) => {
 export const runLoggedStage = async ({
   logger,
   operation,
-  hasFailures = () => false,
+  hasFailures = (_result) => false,
   failureStatus = "failed",
   ...metadata
 }) => {

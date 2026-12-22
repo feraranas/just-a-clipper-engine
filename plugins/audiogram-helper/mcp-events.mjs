@@ -57,6 +57,7 @@ export function createEventMethods({
   return Object.freeze({
     async handleEventRequest({ principal, method, params = {} }) {
       requireEventPrincipal(principal);
+      /** @type {Record<string, any>} */
       const input = { ...params };
       delete input._meta;
       try {

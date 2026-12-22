@@ -67,7 +67,7 @@ export function createLocalRunner({
   };
   const recordFailure = async (jobId, stage, code, message) => {
     const job = jobStore.getJob(jobId);
-    if (!job || !["queued", "running"].includes(job.status)) return;
+    if (!job || !["queued", "running"].includes(job.status)) return undefined;
     return persistFinalResult({
       store: jobStore,
       jobId,
@@ -193,7 +193,11 @@ export function createLocalRunner({
         ...(job.error ? { error: job.error } : {}),
       };
     },
-    async getStatus(jobId, { principal } = {}) {
+    /**
+     * @param {string} jobId
+     * @param {{ principal?: { id: string } }} [options]
+     */
+    async getStatus(jobId, { principal = undefined } = {}) {
       let job = jobStore.getJob(jobId);
       if (!job) return null;
       checkOwner(job, principal);

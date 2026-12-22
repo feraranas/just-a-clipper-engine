@@ -30,7 +30,7 @@ export function validateJobId(jobId) {
 
 export function resolveDiagnosticsRoot({
   projectRoot = process.cwd(),
-  diagnosticsRoot,
+  diagnosticsRoot = undefined,
 } = {}) {
   return resolve(
     diagnosticsRoot ?? join(projectRoot, ".local", "audiogram-helper", "runs"),
@@ -39,16 +39,16 @@ export function resolveDiagnosticsRoot({
 
 export function createJobDiagnostics({
   projectRoot = process.cwd(),
-  diagnosticsRoot,
-  jobId,
-  now,
-  onError,
+  diagnosticsRoot = undefined,
+  jobId = undefined,
+  now = undefined,
+  onError = undefined,
   retentionDays = Number(
     process.env.AUDIOGRAM_DIAGNOSTICS_RETENTION_DAYS ?? 30,
   ),
   currentTime = Date.now(),
   maxFileBytes = defaultMaxFileBytes,
-  durableSink,
+  durableSink = undefined,
 } = {}) {
   validateJobId(jobId);
   if (
@@ -180,8 +180,8 @@ export function createJobDiagnostics({
 
 export async function readJobDiagnostics({
   projectRoot = process.cwd(),
-  diagnosticsRoot,
-  jobId,
+  diagnosticsRoot = undefined,
+  jobId = undefined,
   limit = 100,
 } = {}) {
   validateJobId(jobId);

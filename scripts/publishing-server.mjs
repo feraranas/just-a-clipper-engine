@@ -54,7 +54,7 @@ export const createPublishingServer = ({
   publicRoot = join(projectRoot, "public/publishing"),
   pipelineLogPath = resolvePipelineLogPath(process.env),
   artifactRoot = resolveStorageConfig().artifactRoot,
-  debugReader,
+  debugReader = undefined,
   debugPublicRoot = join(projectRoot, "public/job-debug"),
 }) => {
   if (!ledger) throw new Error("ledger is required");

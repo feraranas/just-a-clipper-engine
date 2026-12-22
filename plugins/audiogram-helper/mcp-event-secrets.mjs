@@ -43,7 +43,10 @@ const BoxSchema = z.strictObject({
   ciphertext: z.string().max(256),
 });
 
-export function createEventSecrets({ key, keyVersion = "v1" } = {}) {
+/**
+ * @param {{ key?: Buffer | string; keyVersion?: string }} [options]
+ */
+export function createEventSecrets({ key = undefined, keyVersion = "v1" } = {}) {
   const bytes = Buffer.isBuffer(key)
     ? Buffer.from(key)
     : typeof key === "string" && /^[A-Za-z0-9+/]+={0,2}$/.test(key)

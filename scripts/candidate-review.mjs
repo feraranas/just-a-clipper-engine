@@ -17,7 +17,7 @@ export function createCandidateReviewStore(filename) {
     const row = db
       .prepare("SELECT record FROM candidate_reviews WHERE id=?")
       .get(id);
-    let record = row ? JSON.parse(row.record) : null;
+    let record = row ? JSON.parse(String(row.record)) : null;
     if (record?.state === "preparing" && record.ownerPid) {
       try {
         process.kill(record.ownerPid, 0);
@@ -89,7 +89,7 @@ export function createCandidateReviewStore(filename) {
       db
         .prepare("SELECT record FROM candidate_reviews")
         .all()
-        .map((r) => JSON.parse(r.record)),
+        .map((r) => JSON.parse(String(r.record))),
     close: () => db.close(),
     select(id, hash, candidateId) {
       db.exec("BEGIN IMMEDIATE");
@@ -155,6 +155,7 @@ export async function prepareCandidateReview({
     );
   }
 
+  /** @type {Record<string, any>} */
   let record = {
     reviewId,
     source,
@@ -188,6 +189,7 @@ export async function prepareCandidateReview({
     store.save(record);
     let rawAnswers;
     let questionMap;
+    /** @type {any} */
     const evaluation = await rankTranscriptPackagesWithJev({
       transcript,
       packages: generated.packages,

@@ -55,6 +55,7 @@ export const rankTranscriptPackagesWithJev = async ({
     transcript,
     questions: questionMapFor(candidates),
     candidates,
+    weights: undefined,
     client: {
       async judgeCandidates(request) {
         const answers = await jevClient.judgeCandidates(request);
