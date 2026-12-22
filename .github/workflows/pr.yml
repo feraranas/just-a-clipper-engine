@@ -31,13 +31,27 @@ jobs:
       - run: npm run debug:build
       - name: Run CI-safe tests
         run: npm run test:ci
-      - name: Run offline MCP events verification journey
+      - name: Run offline verification journeys (MCP events + job debug console)
         run: |
           export RUN_ID="ci-${{ github.run_id }}-${{ github.run_attempt }}"
           export CLIP_VERIFY_EVIDENCE="/tmp/verify-clipper-evidence-$RUN_ID"
           skills/verify-just-a-clipper-engine/scripts/clipctl launch
           skills/verify-just-a-clipper-engine/scripts/clipctl journey mcp-events
+          skills/verify-just-a-clipper-engine/scripts/clipctl journey job-debug-console
           skills/verify-just-a-clipper-engine/scripts/clipctl cleanup
+      - name: Upload job debug console evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: job-debug-console-evidence
+          path: /tmp/verify-clipper-evidence-ci-${{ github.run_id }}-${{ github.run_attempt }}/job-debug-console
+          if-no-files-found: ignore
+      - name: Model-check publishing TLA+ specification with TLC
+        run: |
+          curl -fsSL -o /tmp/tla2tools.jar \
+            https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
+          java -XX:+UseParallelGC -cp /tmp/tla2tools.jar tlc2.TLC \
+            -workers auto -cleanup -config spec/publishing.cfg spec/publishing.tla
       - run: git diff --check
 
   readiness:
