@@ -216,7 +216,17 @@ export function createLocalRunner({
       }
       if (job.status === "running" && workerStopped) {
         const message = "Worker stopped before recording a terminal result.";
-        await recordFailure(jobId, "worker", "WORKER_PROCESS_FAILED", message);
+        const outcome = await recordFailure(
+          jobId,
+          "worker",
+          "WORKER_PROCESS_FAILED",
+          message,
+        );
+        if (outcome && !outcome.finalized && outcome.health !== "conflict")
+          throw Object.assign(
+            new Error("Job result is waiting for safe finalization."),
+            { code: "FINALIZATION_PENDING" },
+          );
         return this.getStatus(jobId, { principal });
       }
       if (job.status === "complete" || job.status === "partial") {

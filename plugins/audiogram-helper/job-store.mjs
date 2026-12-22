@@ -172,7 +172,7 @@ export function createJobStore(
     },
     markRunning(jobId, pid) {
       db.prepare(
-        "UPDATE jobs SET status=CASE WHEN status='queued' THEN 'running' ELSE status END,pid=?,updated_at=CURRENT_TIMESTAMP WHERE job_id=?",
+        "UPDATE jobs SET status='running',pid=?,updated_at=CURRENT_TIMESTAMP WHERE job_id=? AND status='queued'",
       ).run(pid, jobId);
     },
     setResult(jobId, result) {
