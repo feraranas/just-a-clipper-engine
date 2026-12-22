@@ -53,7 +53,7 @@
     "dev": "remotion studio",
     "build": "remotion bundle",
     "upgrade": "remotion upgrade",
-    "lint": "eslint src scripts plugins public && tsc",
+    "lint": "eslint src scripts plugins public && tsc && tsc -p tsconfig.core.json",
     "pr:readiness": "node scripts/pr-readiness.mjs",
     "verify:feature-docs": "node scripts/verify-feature-docs.mjs",
     "youtube:inbox": "node scripts/youtube-pipeline.mjs",

@@ -7,7 +7,15 @@ const integer = (value) => Number.isSafeInteger(value) && value >= 0;
 // Reapply the allowlist at persistence, not only at the HTTP boundary.
 export const sanitizePublishingDiagnostic = (input = {}) => {
   const output = {};
-  for (const [key, values] of [["operation", operations], ["errorCode", errors], ["statusCode", statuses], ["uploadPhase", phases], ["processingPhase", phases]]) {
+  /** @type {Array<[string, Set<string>]>} */
+  const allowlists = [
+    ["operation", operations],
+    ["errorCode", errors],
+    ["statusCode", statuses],
+    ["uploadPhase", phases],
+    ["processingPhase", phases],
+  ];
+  for (const [key, values] of allowlists) {
     if (values.has(input[key])) output[key] = input[key];
   }
   for (const key of ["providerCode", "providerSubcode"]) {

@@ -12,6 +12,23 @@ export function sanitizeWorkerEnv(environment = process.env, extra = {}) {
  * Shared local-worker launch primitive for MCP runners.
  * Enforces: secret-key stripping, shell: false, error-listener registration
  * BEFORE PID validation, once-only terminal callbacks, and bounded pipe capture.
+ *
+ * @param {{
+ *   command?: string,
+ *   args: string[],
+ *   cwd: string,
+ *   environment?: NodeJS.ProcessEnv,
+ *   extraEnv?: Record<string, string>,
+ *   stdio?: import("node:child_process").StdioOptions,
+ *   detached?: boolean,
+ *   requirePid?: boolean,
+ *   maxStdoutBytes?: number,
+ *   maxStderrBytes?: number,
+ *   spawnProcess?: typeof spawn,
+ *   onSpawnError?: (error: Error, streams: { stdout: string, stderr: string }) => void,
+ *   onClose?: (code: number | null, details: { signal: NodeJS.Signals | null, stdout: string, stderr: string }) => void,
+ *   onExit?: (code: number | null, details: { signal: NodeJS.Signals | null, stdout: string, stderr: string }) => void,
+ * }} options
  */
 export function launchWorkerProcess({
   command = process.execPath,
@@ -40,18 +57,22 @@ export function launchWorkerProcess({
 
   let stdout = "";
   let stderr = "";
-  child.stdout?.on("data", (chunk) => {
-    const text = chunk.toString();
-    if (stdout.length < maxStdoutBytes) {
-      stdout += text.slice(0, maxStdoutBytes - stdout.length);
-    }
-  });
-  child.stderr?.on("data", (chunk) => {
-    const text = chunk.toString();
-    if (stderr.length < maxStderrBytes) {
-      stderr += text.slice(0, maxStderrBytes - stderr.length);
-    }
-  });
+  if (child.stdout) {
+    child.stdout.on("data", (chunk) => {
+      const text = chunk.toString();
+      if (stdout.length < maxStdoutBytes) {
+        stdout += text.slice(0, maxStdoutBytes - stdout.length);
+      }
+    });
+  }
+  if (child.stderr) {
+    child.stderr.on("data", (chunk) => {
+      const text = chunk.toString();
+      if (stderr.length < maxStderrBytes) {
+        stderr += text.slice(0, maxStderrBytes - stderr.length);
+      }
+    });
+  }
 
   let settled = false;
   const settle = (fn, ...values) => {
