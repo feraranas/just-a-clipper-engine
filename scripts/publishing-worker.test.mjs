@@ -125,6 +125,9 @@ test("file mutation during upload is caught before publication", async (t) => {
   f.client.uploadVideo = async () => { await writeFile(join(f.root, "clip.mp4"), "changed during upload"); };
   await runPublishingOnce(f.args);
   assert.equal(f.ledger.getPublishingItem(f.id).state, "failed");
+  assert.equal(f.ledger.getPublishingItem(f.id).safeToRetry, false);
+  assert.equal(f.execution.getAttempt(f.id).safeToRetry, false);
+  assert.throws(() => f.ledger.retryFailedItem(f.id));
   assert.equal(f.calls.includes("publishContainer"), false);
 });
 

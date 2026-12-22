@@ -115,16 +115,35 @@ export function createSubscriptionStore({
             ? prior.acked_sequence
             : Math.min(requested, prior.acked_sequence)
           : requested;
+        const expiresAt = now + ttl;
+        const wasActive = Boolean(
+          prior &&
+            prior.state === "active" &&
+            prior.expires_at > now &&
+            prior.secret_box,
+        );
         const cache =
           prior?.secret_fingerprint === fingerprint &&
           prior.verified_until > now &&
           prior.secret_box;
-        if (prior)
+        if (wasActive)
           db.prepare(
-            `UPDATE event_subscriptions SET state='verifying',version=?,expires_at=?,candidate_secret_box=?,candidate_fingerprint=?,replay_after=?,updated_at=? WHERE id=?`,
+            `UPDATE event_subscriptions SET version=?,candidate_secret_box=?,candidate_fingerprint=?,replay_after=?,updated_at=? WHERE id=?`,
           ).run(
             version,
-            now + ttl,
+            secrets.sealSecret(delivery.secret),
+            fingerprint,
+            after,
+            now,
+            id,
+          );
+        else if (prior)
+          db.prepare(
+            `UPDATE event_subscriptions SET state='verifying',version=?,expires_at=?,secret_box=NULL,secret_fingerprint=NULL,
+            candidate_secret_box=?,candidate_fingerprint=?,previous_secret_box=NULL,previous_expires_at=NULL,verified_until=0,replay_after=?,updated_at=? WHERE id=?`,
+          ).run(
+            version,
+            expiresAt,
             secrets.sealSecret(delivery.secret),
             fingerprint,
             after,
@@ -142,7 +161,7 @@ export function createSubscriptionStore({
             name,
             url,
             version,
-            now + ttl,
+            expiresAt,
             secrets.sealSecret(delivery.secret),
             fingerprint,
             after,
@@ -150,8 +169,25 @@ export function createSubscriptionStore({
             now,
             now,
           );
-        return { version, after, cache: Boolean(cache) };
+        return { version, after, expiresAt, wasActive, cache: Boolean(cache) };
       });
+      const rollbackPrepared = () =>
+        transaction(() => {
+          const current = read(id);
+          if (!current || current.version !== prepared.version) return;
+          const rolledBackAt = clock();
+          if (current.state === "verifying")
+            db.prepare(
+              `UPDATE event_subscriptions SET state='rejected',secret_box=NULL,secret_fingerprint=NULL,
+              candidate_secret_box=NULL,candidate_fingerprint=NULL,previous_secret_box=NULL,previous_expires_at=NULL,verified_until=0,updated_at=?
+              WHERE id=? AND version=?`,
+            ).run(rolledBackAt, id, prepared.version);
+          else
+            db.prepare(
+              `UPDATE event_subscriptions SET candidate_secret_box=NULL,candidate_fingerprint=NULL,updated_at=?
+              WHERE id=? AND version=?`,
+            ).run(rolledBackAt, id, prepared.version);
+        });
       if (!prepared.cache) {
         try {
           await webhook.verifyCallback({
@@ -161,13 +197,7 @@ export function createSubscriptionStore({
             signal,
           });
         } catch (error) {
-          transaction(() =>
-            db
-              .prepare(
-                `UPDATE event_subscriptions SET candidate_secret_box=NULL,candidate_fingerprint=NULL,state='rejected' WHERE id=? AND version=? AND state='verifying'`,
-              )
-              .run(id, prepared.version),
-          );
+          rollbackPrepared();
           const reason = [
             "timeout",
             "challenge_failed",
@@ -181,36 +211,58 @@ export function createSubscriptionStore({
         }
       }
       // Artifact verification and legacy materialization are authorized and occur outside SQL/HTTP.
-      const latest = authorized(principal, job.jobId);
-      if (!["queued", "running"].includes(latest.status) && latest.result) {
-        if (typeof validateResult !== "function")
-          throw eventError(-32603, "Result verification is unavailable.");
-        try {
-          await validateResult(latest.result, latest);
-        } catch {
-          throw eventError(-32000, "Completed media is unavailable.");
+      try {
+        const latest = authorized(principal, job.jobId);
+        if (!["queued", "running"].includes(latest.status) && latest.result) {
+          if (typeof validateResult !== "function")
+            throw eventError(-32603, "Result verification is unavailable.");
+          try {
+            await validateResult(latest.result, latest);
+          } catch {
+            throw eventError(-32000, "Completed media is unavailable.");
+          }
+          if (!latest.finalizedAt)
+            finalizeJob(latest.jobId, latest.result, { capture: "unknown" });
         }
-        if (!latest.finalizedAt)
-          finalizeJob(latest.jobId, latest.result, { capture: "unknown" });
+      } catch (error) {
+        rollbackPrepared();
+        throw error;
       }
-      return transaction(() => {
+      const activated = transaction(() => {
         const currentJob = authorized(principal, job.jobId);
         const current = read(id);
         const activatedAt = clock();
+        const expectedState = prepared.wasActive ? "active" : "verifying";
         if (
           signal?.aborted ||
           !current ||
           current.version !== prepared.version ||
-          current.state !== "verifying" ||
-          current.expires_at <= activatedAt
-        )
-          throw eventError(-32000, "Subscription changed before activation.");
+          current.state !== expectedState ||
+          !current.candidate_secret_box ||
+          prepared.expiresAt <= activatedAt
+        ) {
+          if (current && current.version === prepared.version) {
+            if (current.state === "verifying")
+              db.prepare(
+                `UPDATE event_subscriptions SET state='rejected',secret_box=NULL,secret_fingerprint=NULL,
+                candidate_secret_box=NULL,candidate_fingerprint=NULL,previous_secret_box=NULL,previous_expires_at=NULL,verified_until=0,updated_at=?
+                WHERE id=? AND version=?`,
+              ).run(activatedAt, id, prepared.version);
+            else
+              db.prepare(
+                `UPDATE event_subscriptions SET candidate_secret_box=NULL,candidate_fingerprint=NULL,updated_at=?
+                WHERE id=? AND version=?`,
+              ).run(activatedAt, id, prepared.version);
+          }
+          return { aborted: true };
+        }
         const rotating =
           current.secret_box && current.secret_fingerprint !== fingerprint;
         db.prepare(
-          `UPDATE event_subscriptions SET state='active',secret_box=candidate_secret_box,secret_fingerprint=candidate_fingerprint,
+          `UPDATE event_subscriptions SET state='active',expires_at=?,secret_box=candidate_secret_box,secret_fingerprint=candidate_fingerprint,
           candidate_secret_box=NULL,candidate_fingerprint=NULL,previous_secret_box=?,previous_expires_at=?,verified_until=?,updated_at=? WHERE id=?`,
         ).run(
+          prepared.expiresAt,
           rotating ? current.secret_box : current.previous_secret_box,
           rotating ? activatedAt + 300000 : current.previous_expires_at,
           prepared.cache ? current.verified_until : activatedAt + 300000,
@@ -218,22 +270,31 @@ export function createSubscriptionStore({
           id,
         );
         db.prepare(
-          `UPDATE event_deliveries SET status='pending',claim_token=NULL,lease_until=NULL,next_attempt_at=?
-          WHERE subscription_id=? AND status='cancelled' AND sequence>?`,
+          `UPDATE event_deliveries SET status='pending',attempts=0,claim_token=NULL,lease_until=NULL,next_attempt_at=?,last_code=NULL,http_status=NULL
+          WHERE subscription_id=? AND status IN ('cancelled','stopped') AND sequence>?`,
         ).run(activatedAt, id, prepared.after);
         enqueueEventDeliveries(db, activatedAt, { subscriptionId: id });
         const floor = floorFor(job.jobId, name);
         return {
-          id,
-          refreshBefore: new Date(current.expires_at).toISOString(),
-          cursor: secrets.encodeCursor({
-            ...scope,
-            sequence: current.acked_sequence,
-          }),
-          truncated: prepared.after < floor,
-          currentStatus: { jobId: currentJob.jobId, status: currentJob.status },
+          aborted: false,
+          response: {
+            id,
+            refreshBefore: new Date(prepared.expiresAt).toISOString(),
+            cursor: secrets.encodeCursor({
+              ...scope,
+              sequence: current.acked_sequence,
+            }),
+            truncated: prepared.after < floor,
+            currentStatus: {
+              jobId: currentJob.jobId,
+              status: currentJob.status,
+            },
+          },
         };
       });
+      if (activated.aborted)
+        throw eventError(-32000, "Subscription changed before activation.");
+      return activated.response;
     },
     unsubscribe(
       { principal, name, arguments: args, delivery },

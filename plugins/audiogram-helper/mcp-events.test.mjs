@@ -338,3 +338,82 @@ test("fast terminal jobs replay finish and legacy materialization records unknow
   assert.equal(finish.data.progress_history, "unknown");
   assert.equal(response.currentStatus.status, "no_clips");
 });
+
+test("failed rotation preserves active subscription and verification/media/expiry failures never leak verifying state or candidate secrets", async (t) => {
+  const f = await fixture(t);
+  const first = await f.call("events/subscribe", f.params());
+  const replacement = `whsec_${Buffer.alloc(32, 8).toString("base64")}`;
+  f.webhook.verifyCallback = async () => {
+    throw Object.assign(new Error("denied"), { reason: "challenge_failed" });
+  };
+  await assert.rejects(
+    f.call(
+      "events/subscribe",
+      f.params({ delivery: { ...f.params().delivery, secret: replacement } }),
+    ),
+    (error) => error.code === -32015,
+  );
+  const raw = new DatabaseSync(f.file);
+  t.after(() => raw.close());
+  let row = raw
+    .prepare("SELECT * FROM event_subscriptions WHERE id=?")
+    .get(first.id);
+  assert.equal(row.state, "active");
+  assert.equal(f.secrets.openSecret(row.secret_box), secret);
+  assert.equal(row.candidate_secret_box, null);
+
+  await f.call("events/unsubscribe", {
+    name: "audiogram.job.progress",
+    arguments: { job_id: f.job.jobId },
+    delivery: {
+      mode: "webhook",
+      url: "https://receiver.example.com/callback",
+    },
+  });
+  f.webhook.verifyCallback = async () => {
+    f.advance(31 * 86400000);
+    f.store.pruneEventHistory({ now: f.clock() });
+    return { verified: true };
+  };
+  await assert.rejects(
+    f.call("events/subscribe", f.params()),
+    /changed before activation/,
+  );
+  row = raw
+    .prepare("SELECT * FROM event_subscriptions WHERE id=?")
+    .get(first.id);
+  assert.equal(row.state, "rejected");
+  assert.equal(row.secret_box, null);
+  assert.equal(row.candidate_secret_box, null);
+
+  f.store.finalizeJob(f.job.jobId, {
+    status: "complete",
+    artifacts: ["out/treatments/clip.mp4"],
+    failures: [],
+  });
+  const failingMediaMethods = createEventMethods({
+    store: f.store,
+    secrets: f.secrets,
+    webhook: { verifyCallback: async () => ({ verified: true }) },
+    clock: f.clock,
+    validateResult: async () => {
+      throw new Error("missing media");
+    },
+  });
+  await assert.rejects(
+    failingMediaMethods.handleEventRequest({
+      principal,
+      method: "events/subscribe",
+      params: f.params({ name: "audiogram.job.finished" }),
+    }),
+    /unavailable/i,
+  );
+  const finRow = raw
+    .prepare(
+      "SELECT * FROM event_subscriptions WHERE event_name='audiogram.job.finished'",
+    )
+    .get();
+  assert.equal(finRow.state, "rejected");
+  assert.equal(finRow.secret_box, null);
+  assert.equal(finRow.candidate_secret_box, null);
+});

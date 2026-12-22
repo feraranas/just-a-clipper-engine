@@ -37,6 +37,7 @@
     "zod": "4.5.4"
   },
   "devDependencies": {
+    "@anomaly/tear": "^0.4.0",
     "@remotion/eslint-config-flat": "4.0.525",
     "@types/node": "20.12.14",
     "@types/react": "19.2.7",
@@ -67,6 +68,7 @@
     "youtube:login:chatgpt": "node scripts/chatgpt-oauth-login.mjs",
     "test:youtube": "node --test scripts/*.test.mjs",
     "test:ci": "node scripts/run-ci-tests.mjs",
+    "test:tear": "tear test",
     "publishing:run": "node scripts/publishing-run.mjs",
     "publishing:dispatch": "node scripts/publishing-dispatcher.mjs",
     "test:publishing": "node --test scripts/publishing-*.test.mjs scripts/instagram-client.test.mjs public/publishing/app.test.mjs",

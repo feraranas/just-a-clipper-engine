@@ -400,6 +400,8 @@ export const createPublishingLedger = (
           .prepare(`
             UPDATE publishing_items
             SET state = 'rejected', approval_decision = 'rejected',
+                approved_at = NULL, approved_artifact_hash = NULL,
+                approved_caption = NULL, scheduled_at = NULL,
                 rejection_reason = ?, rejected_at = ?, updated_at = ?
             WHERE id = ? AND state IN ('queued', 'approved')
           `)

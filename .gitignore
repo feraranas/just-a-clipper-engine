@@ -5,6 +5,7 @@ dist
 .DS_Store
 .env
 .local/
+.tear-failures/
 
 # Ignore the output video from Git but not videos you import into src/.
 out

@@ -153,6 +153,20 @@ async function removeSidecar(directory) {
   await unlink(join(directory, filename));
   await syncDirectory(directory);
 }
+function isFinalizedConflict(store, jobId, result, capture, error) {
+  let latest;
+  try {
+    latest = store.getJob(jobId);
+  } catch {
+    return false;
+  }
+  if (!latest?.finalizedAt) return false;
+  return (
+    canonicalJson(latest.result) !== canonicalJson(result) ||
+    latest.captureHealth !== capture ||
+    /conflict|expired/i.test(error?.message ?? "")
+  );
+}
 
 export async function persistFinalResult({
   store,
@@ -212,7 +226,11 @@ export async function persistFinalResult({
       const { event } = store.finalizeJob(jobId, result, { capture });
       if (durable) await removeSidecar(directory).catch(() => {});
       return { finalized: true, eventId: event.eventId };
-    } catch {
+    } catch (error) {
+      if (isFinalizedConflict(store, jobId, result, capture, error)) {
+        if (durable) await removeSidecar(directory).catch(() => {});
+        return { finalized: false, health: "conflict" };
+      }
       if (attempt < 5) {
         try {
           await sleep(1000 * 2 ** attempt);
@@ -277,8 +295,15 @@ export async function recoverPendingFinalizations({
       store.finalizeJob(saved.jobId, verified, { capture: saved.capture });
       await removeSidecar(directory).catch(() => {});
       summary.recovered++;
-    } catch {
-      summary.pending++;
+    } catch (error) {
+      if (
+        isFinalizedConflict(store, saved.jobId, verified, saved.capture, error)
+      ) {
+        await removeSidecar(directory).catch(() => {});
+        summary.rejected++;
+      } else {
+        summary.pending++;
+      }
     }
   }
   return summary;

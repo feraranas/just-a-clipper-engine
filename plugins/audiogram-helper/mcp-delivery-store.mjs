@@ -160,8 +160,11 @@ export function createDeliveryStore({ db, getJob, transaction, decodeEvent }) {
         Number(
           db
             .prepare(
-              `UPDATE event_deliveries SET status='pending',claim_token=NULL,lease_until=NULL
-        WHERE id=? AND claim_token=? AND status='claimed'`,
+              `UPDATE event_deliveries
+               SET status=CASE WHEN attempts>=8 THEN 'stopped' ELSE 'pending' END,
+                   claim_token=NULL,lease_until=NULL,
+                   last_code=CASE WHEN attempts>=8 THEN 'attempts_exhausted' ELSE last_code END
+               WHERE id=? AND claim_token=? AND status='claimed'`,
             )
             .run(id, claimToken).changes,
         ) === 1

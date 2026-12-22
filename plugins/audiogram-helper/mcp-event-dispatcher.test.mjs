@@ -485,3 +485,38 @@ test("retry scheduling clamps jitter and Retry-After and stores only safe diagno
     assert.equal(row.last_code, "delivery_failed");
   }
 });
+
+test("re-subscribing resets delivery attempts and releasing an attempt-8 claim stops rather than leaving an unclaimable pending row", async (t) => {
+  const f = await fixture(t);
+  await f.subscribe();
+  f.append();
+  const failClient = createWebhookClient({
+    clock: f.clock,
+    transport: async () => ({ status: 500, headers: {}, body: "{}" }),
+  });
+  for (let i = 0; i < 8; i++) {
+    await f.tick(failClient);
+    f.advance(400000);
+  }
+  await f.cancel();
+  await f.subscribe();
+  const raw = new DatabaseSync(f.file);
+  t.after(() => raw.close());
+  const revived = raw.prepare("SELECT status,attempts FROM event_deliveries").get();
+  assert.equal(revived.status, "pending");
+  assert.equal(revived.attempts, 0);
+
+  for (let i = 0; i < 7; i++) {
+    await f.tick(failClient);
+    f.advance(400000);
+  }
+  const [eighth] = f.store.claimDueDeliveries({ now: f.clock() });
+  assert.ok(eighth);
+  assert.equal(f.store.releaseDelivery(eighth), true);
+  const afterRelease = raw
+    .prepare("SELECT status,attempts,last_code FROM event_deliveries WHERE id=?")
+    .get(eighth.id);
+  assert.equal(afterRelease.status, "stopped");
+  assert.equal(afterRelease.attempts, 8);
+  assert.equal(afterRelease.last_code, "attempts_exhausted");
+});
