@@ -171,6 +171,22 @@ test("rejects a queued item and preserves the rejection reason", async (t) => {
   assert.equal(rejected.rejectedAt, "2026-09-20T12:00:00.000Z");
 });
 
+test("rejecting an approved item clears its approval snapshot fields", async (t) => {
+  const ledger = await createTestLedger(t);
+  const item = ledger.enqueueArtifact(artifact);
+  ledger.approveItem(item.id, "2026-09-20T13:00:00.000Z");
+
+  const rejected = ledger.rejectItem(item.id, "Pulled before publish");
+
+  assert.equal(rejected.state, "rejected");
+  assert.equal(rejected.approvalDecision, "rejected");
+  assert.equal(rejected.approvedAt, null);
+  assert.equal(rejected.approvedArtifactHash, null);
+  assert.equal(rejected.approvedCaption, null);
+  assert.equal(rejected.scheduledAt, null);
+  assert.equal(rejected.rejectionReason, "Pulled before publish");
+});
+
 test("refuses to transition when the current artifact hash differs from the approved hash", async (t) => {
   const ledger = await createTestLedger(t);
   const item = ledger.enqueueArtifact(artifact);

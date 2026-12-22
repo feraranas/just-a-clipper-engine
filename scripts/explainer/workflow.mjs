@@ -179,6 +179,8 @@ export function createExplainerWorkflow({ store, root }) {
       await load(r.production?.script);
       if (hash !== r.production.script.hash)
         throw Error("Script approval fingerprint is stale");
+      if (r.production.state !== "awaiting_script_approval")
+        throw Error("Script is not awaiting approval");
       return productionView(
         mutate(r, revision, (p) => ({
           ...p,
@@ -230,6 +232,8 @@ export function createExplainerWorkflow({ store, root }) {
         hash !== audio.sha256
       )
         throw Error("Narration approval fingerprint is stale");
+      if (r.production.state !== "awaiting_narration_acceptance")
+        throw Error("Narration is not awaiting acceptance");
       return productionView(
         mutate(r, revision, (p) => ({
           ...p,

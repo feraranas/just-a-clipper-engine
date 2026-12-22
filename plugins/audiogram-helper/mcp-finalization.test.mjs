@@ -264,3 +264,39 @@ test("a process exit after committed progress preserves the fact without claimin
   assert.equal(ended.finalized, true);
   assert.equal(f.store.listJobEvents({ jobId: f.job.jobId }).length, 2);
 });
+
+test("conflicting finalization cleans up orphan sidecar and recovery rejects stale conflicting sidecars", async (t) => {
+  const f = await fixture(t);
+  const other = { status: "no_clips", artifacts: [] };
+  const [raced] = await Promise.all([
+    persistFinalResult({ ...options(f), sleep: async () => {} }),
+    Promise.resolve().then(() =>
+      f.store.finalizeJob(f.job.jobId, other, { capture: "unknown" }),
+    ),
+  ]);
+  assert.equal(raced.finalized, false);
+  assert.equal(raced.health, "conflict");
+  await assert.rejects(stat(f.file), { code: "ENOENT" });
+
+  // Simulate a stale sidecar from an earlier DB outage before another finalizer won directly.
+  const f2 = await fixture(t);
+  const unavailable = {
+    getJob: f2.store.getJob,
+    finalizeJob() {
+      throw new Error("outage");
+    },
+  };
+  await persistFinalResult({
+    ...options(f2),
+    store: unavailable,
+    sleep: async () => {},
+  });
+  f2.store.finalizeJob(f2.job.jobId, other, { capture: "unknown" });
+  const recovery = await recoverPendingFinalizations({
+    store: f2.store,
+    recoveryRoot: f2.recoveryRoot,
+    validateResult: async (saved) => saved,
+  });
+  assert.deepEqual(recovery, { recovered: 0, pending: 0, rejected: 1 });
+  await assert.rejects(stat(f2.file), { code: "ENOENT" });
+});

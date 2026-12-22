@@ -89,7 +89,7 @@ export const runPublishingOnce = async ({
       config.artifactRoot,
     );
   } catch {
-    return fail("ARTIFACT_INVALID");
+    return fail("ARTIFACT_INVALID", !attempt.containerId);
   }
   try {
     if (attempt.phase === "claimed") {
@@ -141,7 +141,7 @@ export const runPublishingOnce = async ({
       if (!sameStat(artifact.info, after))
         throw new Error("Artifact changed during upload");
     } catch {
-      return fail("ARTIFACT_CHANGED");
+      return fail("ARTIFACT_CHANGED", false);
     }
     for (let poll = 0; poll < 5; poll++) {
       await lock.assertOwned();

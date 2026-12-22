@@ -220,3 +220,19 @@ test("explicit draft recovery keeps sources and never starts a second request", 
   await c.action("script", script);
   assert.equal(c.w.get("review-1").state, "awaiting_script_approval");
 });
+
+test("re-approving script or narration after advancing downstream rejects without regressing state", async (t) => {
+  const c = await ready(t);
+  await c.action("scenes", plan);
+  const before = c.w.get("review-1");
+  await assert.rejects(
+    c.action("approveScript", before.script.hash),
+    /not awaiting approval/i,
+  );
+  await assert.rejects(
+    c.action("acceptNarration", before.audioApproval),
+    /not awaiting acceptance/i,
+  );
+  assert.equal(c.w.get("review-1").state, "scenes_ready");
+  assert.equal(c.w.get("review-1").revision, before.revision);
+});

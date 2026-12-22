@@ -25,6 +25,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - uses: oven-sh/setup-bun@v2
       - name: Install ffmpeg for visual parity verification
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm ci
@@ -33,6 +34,10 @@ jobs:
       - run: npm run debug:build
       - name: Run CI-safe tests
         run: npm run test:ci
+      - name: Run Tear concurrency & state-machine models
+        env:
+          TEAR_NO_NAMESPACES: "1"
+        run: npm run test:tear
       - name: Run offline verification journeys (MCP events + job debug console)
         run: |
           export RUN_ID="ci-${{ github.run_id }}-${{ github.run_attempt }}"
