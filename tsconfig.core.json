@@ -21,11 +21,23 @@
     "scripts/publishing-recovery.mjs",
     "scripts/publishing-execution.mjs",
     "scripts/publishing-ledger.mjs",
+    "scripts/publishing-worker.mjs",
+    "scripts/publishing-server.mjs",
+    "scripts/audiogram-ledger.mjs",
+    "scripts/candidate-review.mjs",
+    "scripts/explainer/workflow.mjs",
     "scripts/feature-doc-readiness.mjs",
     "scripts/verify-feature-docs.mjs",
     "scripts/run-ci-tests.mjs",
     "plugins/audiogram-helper/job-stages.mjs",
+    "plugins/audiogram-helper/job-store.mjs",
+    "plugins/audiogram-helper/local-runner.mjs",
     "plugins/audiogram-helper/worker-process.mjs",
-    "plugins/audiogram-helper/mcp-event-contract.mjs"
+    "plugins/audiogram-helper/mcp-event-contract.mjs",
+    "plugins/audiogram-helper/mcp-event-store.mjs",
+    "plugins/audiogram-helper/mcp-subscription-store.mjs",
+    "plugins/audiogram-helper/mcp-delivery-store.mjs",
+    "plugins/audiogram-helper/mcp-event-dispatcher.mjs",
+    "plugins/audiogram-helper/mcp-finalization.mjs"
   ]
 }

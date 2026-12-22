@@ -14,7 +14,7 @@ export function isPublicAddress(address) {
   try {
     if (!isIP(address) || address.includes("%")) return false;
     let parsed = ipaddr.parse(address);
-    if (parsed.kind() === "ipv6" && parsed.isIPv4MappedAddress())
+    if (parsed instanceof ipaddr.IPv6 && parsed.isIPv4MappedAddress())
       parsed = parsed.toIPv4Address();
     return parsed.range() === "unicast";
   } catch {
@@ -80,25 +80,27 @@ export function createPublicWebhookTransport({
     const selected = addresses[0];
     return new Promise((resolve, reject) => {
       // No pool reuse and no second resolver call: this connection uses exactly the validated IP.
+      /** @type {import("node:https").RequestOptions & { autoSelectFamily?: boolean }} */
+      const requestOptions = {
+        protocol: "https:",
+        hostname,
+        port: url.port || 443,
+        path: `${url.pathname}${url.search}`,
+        method: "POST",
+        headers: { ...headers, "Content-Length": Buffer.byteLength(body) },
+        agent: false,
+        family: selected.family,
+        autoSelectFamily: false,
+        servername: isIP(hostname) ? undefined : hostname,
+        rejectUnauthorized: true,
+        signal,
+        lookup: (_host, options, callback) =>
+          options.all
+            ? callback(null, [selected])
+            : callback(null, selected.address, selected.family),
+      };
       const req = request(
-        {
-          protocol: "https:",
-          hostname,
-          port: url.port || 443,
-          path: `${url.pathname}${url.search}`,
-          method: "POST",
-          headers: { ...headers, "Content-Length": Buffer.byteLength(body) },
-          agent: false,
-          family: selected.family,
-          autoSelectFamily: false,
-          servername: isIP(hostname) ? undefined : hostname,
-          rejectUnauthorized: true,
-          signal,
-          lookup: (_host, options, callback) =>
-            options.all
-              ? callback(null, [selected])
-              : callback(null, selected.address, selected.family),
-        },
+        requestOptions,
         (response) => {
           const chunks = [];
           let size = 0;
@@ -123,7 +125,10 @@ export function createPublicWebhookTransport({
       req.once("error", (error) =>
         reject(
           failure(
-            signal?.aborted ? "timeout" : (error.reason ?? "network_error"),
+            signal?.aborted
+              ? "timeout"
+              : (/** @type {{ reason?: string }} */ (error).reason ??
+                  "network_error"),
           ),
         ),
       );
@@ -140,7 +145,7 @@ export function createWebhookClient({
   const signedRequest = async ({
     url,
     secret,
-    previousSecret,
+    previousSecret = undefined,
     id,
     subscriptionId,
     body,

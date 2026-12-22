@@ -29,7 +29,10 @@ export function canonicalJson(value) {
 }
 
 // Called inside the owning jobs migration transaction, never a nested BEGIN.
-export function migrateMcpEventStore(db, { eventOwnerMode, ownerId } = {}) {
+export function migrateMcpEventStore(
+  db,
+  { eventOwnerMode = undefined, ownerId = undefined } = {},
+) {
   const columns = new Set(
     db
       .prepare("PRAGMA table_info(jobs)")
@@ -164,6 +167,8 @@ export function createMcpEventStore({
           const existing = decode(prior);
           if (
             canonicalJson(job.result) !== canonicalJson(result) ||
+            existing.name !== "audiogram.job.finished" ||
+            !("progress_history" in existing.data) ||
             existing.data.progress_history !== capture
           )
             throw new Error("Final result conflict.");
@@ -200,7 +205,15 @@ export function createMcpEventStore({
         db.prepare("SELECT * FROM event_outbox WHERE event_id=?").get(eventId),
       );
     },
-    listJobEvents({ jobId, name, afterSequence = 0, limit = 100 } = {}) {
+    /**
+     * @param {{ jobId?: string; name?: string; afterSequence?: number; limit?: number }} [options]
+     */
+    listJobEvents({
+      jobId = undefined,
+      name = undefined,
+      afterSequence = 0,
+      limit = 100,
+    } = {}) {
       requiredJob(jobId);
       if (
         (name !== undefined && !EVENT_NAMES.includes(name)) ||

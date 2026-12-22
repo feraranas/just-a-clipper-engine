@@ -35,7 +35,7 @@ export function migrateEventSubscriptions(db) {
 export function enqueueEventDeliveries(
   db,
   now,
-  { eventId, subscriptionId } = {},
+  { eventId = undefined, subscriptionId = undefined } = {},
 ) {
   db.prepare(
     `INSERT OR IGNORE INTO event_deliveries(id,subscription_id,event_id,sequence,next_attempt_at)
@@ -80,7 +80,13 @@ export function createSubscriptionStore({
   return {
     async subscribe(
       { principal, name, arguments: args, delivery, ttlMs, cursor },
-      { secrets, webhook, clock = Date.now, validateResult, signal } = {},
+      {
+        secrets = undefined,
+        webhook = undefined,
+        clock = Date.now,
+        validateResult = undefined,
+        signal = undefined,
+      } = {},
     ) {
       const job = authorized(principal, args.job_id);
       let url;

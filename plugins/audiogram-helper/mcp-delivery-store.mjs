@@ -172,7 +172,7 @@ export function createDeliveryStore({ db, getJob, transaction, decodeEvent }) {
     },
     getNotificationHealth(
       jobId,
-      { principal, subscriptionId, now = Date.now() } = {},
+      { principal = undefined, subscriptionId = undefined, now = Date.now() } = {},
     ) {
       const job = getJob(jobId);
       if (!job || job.ownerId !== requireEventPrincipal(principal))

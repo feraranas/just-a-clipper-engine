@@ -6,15 +6,19 @@ import {
   migrateMcpEventStore,
 } from "./mcp-event-store.mjs";
 
+/**
+ * @param {string} filename
+ * @param {{ resolveSelection?: typeof resolveTemplateSelection; busyTimeoutMs?: number; eventsEnabled?: boolean; eventOwnerMode?: string; ownerId?: string; now?: () => string }} [options]
+ */
 export function createJobStore(
   filename,
   {
     resolveSelection = resolveTemplateSelection,
     busyTimeoutMs = 5000,
     eventsEnabled = false,
-    eventOwnerMode,
-    ownerId,
-    now,
+    eventOwnerMode = undefined,
+    ownerId = undefined,
+    now = undefined,
   } = {},
 ) {
   const db = openSqlite(filename, {
@@ -147,7 +151,7 @@ export function createJobStore(
           prior.owner_id !== requestedOwnerId
         )
           throw new Error("Audiogram job was not found.");
-        if (!["failed", "partial"].includes(prior.status))
+        if (!["failed", "partial"].includes(String(prior.status)))
           throw new Error("Retry requires a terminal failed or partial job.");
         const jobId = randomUUID();
         db.prepare(

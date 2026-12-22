@@ -766,7 +766,7 @@ const insertSelectionRun = (
     jobId,
     transcriptId = null,
     selectionRecipe,
-    provenance = {},
+    provenance = /** @type {{ responseId?: string; usage?: Record<string, unknown> }} */ ({}),
     result,
     createdAt,
     updatedAt,

@@ -130,7 +130,7 @@ export function createJobDebugReader({
     return summary(row);
   }
   return {
-    listJobs({ cursor, limit } = {}) {
+    listJobs({ cursor = undefined, limit = undefined } = {}) {
       const count = limitValue(limit, 50, 50),
         after = decode(cursor, "jobs");
       if (
@@ -215,7 +215,7 @@ export function createJobDebugReader({
         };
       });
     },
-    async events(id, { cursor, limit } = {}) {
+    async events(id, { cursor = undefined, limit = undefined } = {}) {
       read((db) => requireJob(db, id));
       const count = limitValue(limit),
         after = decode(cursor, "events");
@@ -306,7 +306,7 @@ export function createJobDebugReader({
         await file?.close();
       }
     },
-    deliveries(id, { cursor, limit } = {}) {
+    deliveries(id, { cursor = undefined, limit = undefined } = {}) {
       const count = limitValue(limit),
         after = decode(cursor, "deliveries");
       if (
