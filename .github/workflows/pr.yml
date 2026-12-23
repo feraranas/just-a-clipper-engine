@@ -39,11 +39,12 @@ jobs:
         env:
           TEAR_NO_NAMESPACES: "1"
         run: npm run test:tear
-      - name: Run offline verification journeys (MCP events, job debug console, approval UI, regressions)
+      - name: Run offline verification journeys (MCP helper, MCP events, job debug console, approval UI, regressions)
         run: |
           export RUN_ID="ci-${{ github.run_id }}-${{ github.run_attempt }}"
           export CLIP_VERIFY_EVIDENCE="/tmp/verify-clipper-evidence-$RUN_ID"
           skills/verify-just-a-clipper-engine/scripts/clipctl launch
+          skills/verify-just-a-clipper-engine/scripts/clipctl journey mcp-helper
           skills/verify-just-a-clipper-engine/scripts/clipctl journey mcp-events
           skills/verify-just-a-clipper-engine/scripts/clipctl journey job-debug-console
           skills/verify-just-a-clipper-engine/scripts/clipctl journey approval-ui

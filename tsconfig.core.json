@@ -36,6 +36,8 @@
     "scripts/publishing-worker.mjs",
     "scripts/job-debug-http.mjs",
     "scripts/job-debug-store.mjs",
+    "scripts/capture-regression-fixture.mjs",
+    "scripts/triage-regression.mjs",
     "scripts/audiogram-ledger.mjs",
     "scripts/candidate-review.mjs",
     "scripts/explainer/contracts.mjs",

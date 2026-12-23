@@ -24,10 +24,11 @@ skills/verify-just-a-clipper-engine/scripts/clipctl doctor
 skills/verify-just-a-clipper-engine/scripts/clipctl journey render-classic-fixture
 skills/verify-just-a-clipper-engine/scripts/clipctl journey job-debug-console
 skills/verify-just-a-clipper-engine/scripts/clipctl journey render-explainer-fixture
+skills/verify-just-a-clipper-engine/scripts/clipctl journey mcp-helper
 skills/verify-just-a-clipper-engine/scripts/clipctl journey mcp-events
 skills/verify-just-a-clipper-engine/scripts/clipctl journey approval-ui
 skills/verify-just-a-clipper-engine/scripts/clipctl journey regressions
 skills/verify-just-a-clipper-engine/scripts/clipctl cleanup
 ```
 
-These run offline with `AUDIOGRAM_VERIFY_OFFLINE=1` (which mechanically blocks `publishing:run --live` and `publishing-recover.mjs --apply`) and make no OAuth, LLM, YouTube, or Instagram calls. Feature recipes and unproved surfaces are mapped in `skills/verify-just-a-clipper-engine/features/README.md`.
+These run offline with `AUDIOGRAM_VERIFY_OFFLINE=1` (which mechanically blocks `publishing:run --live`, `publishing:dispatch -- --live`, and `publishing-recover.mjs --apply`) and make no OAuth, LLM, YouTube, or Instagram calls. To capture and immediately replay a real failed job as a sanitized regression fixture, run `npm run debug:triage -- --job-id <UUID> --name <slug>`. Feature recipes and unproved surfaces are mapped in `skills/verify-just-a-clipper-engine/features/README.md`.
