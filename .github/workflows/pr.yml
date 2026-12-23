@@ -5,6 +5,8 @@ on:
     types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
   merge_group:
   workflow_dispatch:
+  schedule:
+    - cron: "0 9 * * 1"
   push:
     branches: [main]
 
@@ -38,7 +40,13 @@ jobs:
       - name: Run Tear concurrency & state-machine models
         env:
           TEAR_NO_NAMESPACES: "1"
-        run: npm run test:tear
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            npx tear test --runs 250
+          else
+            npm run test:tear
+          fi
       - name: Run offline verification journeys (MCP helper, MCP events, job debug console, approval UI, regressions)
         run: |
           export RUN_ID="ci-${{ github.run_id }}-${{ github.run_attempt }}"
