@@ -107,12 +107,21 @@ const safeDirectory = async (root, parts) => {
   return current;
 };
 
+/**
+ * @param {{
+ *   projectRoot: string,
+ *   videoPath: string,
+ *   manifestPath?: string,
+ *   artifactRoot?: string,
+ *   expectedHash?: string,
+ * }} options
+ */
 export const storeArtifact = async ({
   projectRoot,
   videoPath,
-  manifestPath,
+  manifestPath = undefined,
   artifactRoot = resolveStorageConfig().artifactRoot,
-  expectedHash,
+  expectedHash = undefined,
 }) => {
   await mkdir(artifactRoot, { recursive: true, mode: 0o700 });
   const root = await realpath(artifactRoot);

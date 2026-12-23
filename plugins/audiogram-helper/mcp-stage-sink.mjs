@@ -5,6 +5,7 @@ export function createStageEventSink({
   job,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 }) {
+  /** @type {Promise<any>} */
   let chain = Promise.resolve();
   let state = "complete";
   let closed = false;

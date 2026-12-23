@@ -75,6 +75,7 @@ export function buildTemplateListing(entries) {
   const includeExplainer = entries === undefined;
   const catalog = catalogSchema.parse(entries ?? listTemplates());
   const identities = new Set();
+  /** @type {Array<Record<string, any>>} */
   const templates = catalog.map((t) => {
     const identity = JSON.stringify([t.id, t.version]);
     const variations = new Set(t.variations.map((v) => v.id));

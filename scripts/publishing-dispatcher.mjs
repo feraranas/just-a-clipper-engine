@@ -8,7 +8,7 @@ import { createPublishingLedger } from "./publishing-ledger.mjs";
 import { runPublishingCli } from "./publishing-run.mjs";
 
 const states = new Set(["approved", "uploading", "container_created", "processing"]);
-export const dispatchPass = async ({ list, accountId, now, run, output = () => {}, signal }) => {
+export const dispatchPass = async ({ list, accountId, now, run, output = (_value) => {}, signal }) => {
   const cutoff = Date.parse(now());
   if (!Number.isFinite(cutoff)) throw new Error("Invalid dispatcher clock");
   for (const item of list()) {

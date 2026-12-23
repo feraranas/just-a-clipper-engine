@@ -99,7 +99,7 @@ function makeMcpServer({
       description:
         "List video designs and previews. Classic uses create_audiogram; Animated Explainer uses prepare_candidate_review, explicit candidate selection, and continue_explainer. Never send the explainer selection to create_audiogram. Show available previews and ask the user to choose. Listing does not start a job.",
       inputSchema: z.strictObject({}),
-      outputSchema: templateListingShape,
+      outputSchema: z.object(templateListingShape),
       _meta: {
         ui: { resourceUri: TEMPLATE_UI_URI },
         "openai/outputTemplate": TEMPLATE_UI_URI,
@@ -313,17 +313,17 @@ async function readJsonBody(request) {
 }
 
 export async function startMcpServer({
-  projectRoot,
-  runner,
+  projectRoot = undefined,
+  runner = undefined,
   port = 7331,
-  templateCatalog,
-  principalResolver,
-  candidateRunner,
-  explainerRunner,
+  templateCatalog = undefined,
+  principalResolver = undefined,
+  candidateRunner = undefined,
+  explainerRunner = undefined,
   environment = process.env,
-  webhookClient,
-  spawnProcess,
-  isProcessAlive,
+  webhookClient = undefined,
+  spawnProcess = undefined,
+  isProcessAlive = undefined,
   clock = Date.now,
 } = {}) {
   if (!projectRoot) throw new Error("projectRoot is required.");
@@ -508,6 +508,8 @@ export async function startMcpServer({
       })
     : undefined;
   const address = httpServer.address();
+  if (!address || typeof address === "string")
+    throw new Error("Expected TCP server address.");
   let closing;
   return {
     address,

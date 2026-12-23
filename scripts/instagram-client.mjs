@@ -4,7 +4,12 @@ import { sanitizePublishingDiagnostic } from "./publishing-diagnostics.mjs";
 export class InstagramError extends Error {
   constructor(operation, code, { httpStatus = null, providerCode = null, providerSubcode = null, ambiguous = false } = {}) {
     super(`${operation}: ${code}`);
-    Object.assign(this, { operation, code, httpStatus, providerCode, providerSubcode, ambiguous });
+    this.operation = operation;
+    this.code = code;
+    this.httpStatus = httpStatus;
+    this.providerCode = providerCode;
+    this.providerSubcode = providerSubcode;
+    this.ambiguous = ambiguous;
   }
 }
 const numericId = (value) => {
@@ -24,7 +29,7 @@ export const createInstagramClient = ({ token, version, fetchImpl = fetch, sleep
   if (!/^v[0-9]+\.[0-9]+$/.test(version)) throw new Error("Valid Graph version required");
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300000) throw new Error("Bounded timeout required");
   const graph = `https://graph.facebook.com/${version}`;
-  const request = async (operation, url, { method = "GET", body, headers = {}, duplex } = {}) => {
+  const request = async (operation, url, { method = "GET", body = undefined, headers = {}, duplex = undefined } = {}) => {
     const write = method !== "GET";
     for (let attempt = 0; attempt < (write ? 1 : 3); attempt++) {
       let response, payload;

@@ -209,7 +209,7 @@ const rec = host<App, Act, { ok: boolean; reason?: string }, Snap>({
       }
 
       if (a.op === "applyCached") {
-        if (!app.cachedInspection || !("expected" in app.cachedInspection)) {
+        if (!app.cachedInspection || !app.cachedInspection.eligible) {
           return { ok: false, reason: "NO_CACHED_INSPECTION" };
         }
         const before = app.ledger.getPublishingItem(app.itemId);

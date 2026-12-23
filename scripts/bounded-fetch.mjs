@@ -52,8 +52,8 @@ const operationFor = (input) => {
 export const createBoundedAllowlistedFetch = ({
   fetch: upstream = globalThis.fetch,
   scheduler = defaultScheduler,
-  signal,
-  onError = () => {},
+  signal = undefined,
+  onError = (_error) => {},
   responsesTimeoutMs = 120_000,
 } = {}) => {
   if (

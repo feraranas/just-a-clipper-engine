@@ -33,26 +33,31 @@ export function boundProcessOutput({
   for (const stream of [stdout, stderr]) {
     const write = stream.write.bind(stream);
     let bytesWritten = 0;
-    stream.write = (chunk, encoding, callback) => {
-      const callbackFn = typeof encoding === "function" ? encoding : callback;
-      const textEncoding = typeof encoding === "string" ? encoding : undefined;
-      const buffer = Buffer.isBuffer(chunk)
-        ? chunk
-        : Buffer.from(String(chunk), textEncoding);
-      const allowed = Math.max(
-        0,
-        Math.min(buffer.length, maxFileBytes - bytesWritten),
-      );
-      bytesWritten += allowed;
-      if (allowed < buffer.length) {
-        incomplete = true;
+    stream.write = /** @type {typeof stream.write} */ (
+      (chunk, encoding, callback) => {
+        const callbackFn = typeof encoding === "function" ? encoding : callback;
+        const textEncoding =
+          typeof encoding === "string"
+            ? /** @type {BufferEncoding} */ (encoding)
+            : undefined;
+        const buffer = Buffer.isBuffer(chunk)
+          ? chunk
+          : Buffer.from(String(chunk), textEncoding);
+        const allowed = Math.max(
+          0,
+          Math.min(buffer.length, maxFileBytes - bytesWritten),
+        );
+        bytesWritten += allowed;
+        if (allowed < buffer.length) {
+          incomplete = true;
+        }
+        if (!allowed) {
+          callbackFn?.();
+          return true;
+        }
+        return write(buffer.subarray(0, allowed), callbackFn);
       }
-      if (!allowed) {
-        callbackFn?.();
-        return true;
-      }
-      return write(buffer.subarray(0, allowed), callbackFn);
-    };
+    );
   }
   return () => incomplete;
 }
@@ -164,10 +169,10 @@ export async function runJobWorker({
   jobStorePath,
   diagnosticsRoot,
   environment = process.env,
-  runCommand,
+  runCommand = undefined,
   spawnProcess = spawn,
   isWorkerOutputIncomplete = () => false,
-  finalizationSleep,
+  finalizationSleep = undefined,
 }) {
   const store = createJobStore(jobStorePath);
   let acquiredResult = false;
@@ -220,6 +225,7 @@ export async function runJobWorker({
       resolved.selection.variationId,
     );
     if (job.retryOfJobId) args.push("--retry");
+    /** @type {NodeJS.ProcessEnv} */
     const childEnvironment = {
       ...environment,
       AUDIOGRAM_PROJECT_ROOT: projectRoot,

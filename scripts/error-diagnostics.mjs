@@ -6,7 +6,7 @@ const safeCodePattern = /^[a-z][a-z0-9_]{0,63}$/;
 const providerIdPattern = /^[a-z][a-z0-9-]{0,63}$/;
 
 export class SafeDiagnosticError extends Error {
-  constructor({ providerId, code, httpStatus }) {
+  constructor({ providerId, code, httpStatus = undefined }) {
     if (
       typeof providerId !== "string" ||
       !providerIdPattern.test(providerId) ||

@@ -135,6 +135,7 @@ export const buildTranscriptJsonSchema = (count, cueIds) => {
 
 export const buildTranscriptZodSchema = (count) => {
   countCheck(count);
+  const cueId = () => z.string().regex(/^c\d{6}$/);
   return z.strictObject({
     clips: z
       .array(
@@ -146,12 +147,14 @@ export const buildTranscriptZodSchema = (count) => {
             .min(3)
             .max(48)
             .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
-          ...Object.fromEntries(
-            cueNames.map((name) => [name, z.string().regex(/^c\d{6}$/)]),
-          ),
-          ...Object.fromEntries(
-            summaryNames.map((name) => [name, boundedText(20, 240)]),
-          ),
+          startCueId: cueId(),
+          contextCueId: cueId(),
+          insightCueId: cueId(),
+          payoffCueId: cueId(),
+          endCueId: cueId(),
+          contextSummary: boundedText(20, 240),
+          insightSummary: boundedText(20, 240),
+          payoffSummary: boundedText(20, 240),
           score: z.number().min(0).max(1),
           editorialChecks: z.strictObject(
             Object.fromEntries(
