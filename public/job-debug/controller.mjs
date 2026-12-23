@@ -2,7 +2,7 @@
 export function createRefreshLoop({
   load,
   onData,
-  onError = () => {},
+  onError = (_error) => {},
   intervalMs = 2000,
   schedule = setTimeout,
   cancel = clearTimeout,

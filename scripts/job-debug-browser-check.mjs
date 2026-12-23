@@ -243,8 +243,11 @@ const waitFor = async (expression) => {
   throw Error("Browser condition timed out: " + expression);
 };
 try {
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  const base = `http://127.0.0.1:${server.address().port}`;
+  await new Promise((r) => server.listen(0, "127.0.0.1", () => r(undefined)));
+  const address = server.address();
+  if (!address || typeof address === "string")
+    throw new Error("Expected TCP server address");
+  const base = `http://127.0.0.1:${address.port}`;
   const chromePath = resolveChromePath();
   chrome = spawn(
     chromePath,

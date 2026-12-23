@@ -192,7 +192,7 @@ export const renderItem = (item, reload, setMessage, fetchImpl = fetch) => {
       setMessage("Choose a schedule before approving", "error");
       return;
     }
-    return run(() =>
+    void run(() =>
       approveItem(fetch, item.id, new Date(schedule.value).toISOString()),
     );
   });
@@ -201,7 +201,7 @@ export const renderItem = (item, reload, setMessage, fetchImpl = fetch) => {
       setMessage("Enter a reason before rejecting", "error");
       return;
     }
-    return run(() => rejectItem(fetch, item.id, rejectionReason.value.trim()));
+    void run(() => rejectItem(fetch, item.id, rejectionReason.value.trim()));
   });
   const history = element("div", {className:"attempt-history", textContent:"Loading attempt history…"});
   card.append(heading, preview, details, history, controls);
@@ -225,7 +225,7 @@ export const initializePublishingPage = (root = document) => {
   const list = root.querySelector("#queue-list");
   const message = root.querySelector("#queue-message");
   const refresh = root.querySelector("#refresh-queue");
-  if (!list || !message || !refresh) return;
+  if (!list || !message || !refresh) return undefined;
   const setMessage = (text, kind = "") => {
     message.textContent = text;
     message.className = `queue-message ${kind}`.trim();

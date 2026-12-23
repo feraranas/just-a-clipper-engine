@@ -2,11 +2,14 @@ import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
 import { loadSampleRegistry, readPoster } from "./template-sample-registry.mjs";
 import { samplePage } from "./template-sample-page.mjs";
+/**
+ * @param {{ sampleRoot?: string, projectRoot?: string, environment?: NodeJS.ProcessEnv, port?: number }} [options]
+ */
 export async function startSampleServer({
-  sampleRoot,
+  sampleRoot = undefined,
   projectRoot = process.cwd(),
   environment = process.env,
-  port,
+  port = undefined,
 } = {}) {
   const selected = port ?? Number(environment.AUDIOGRAM_SAMPLE_PORT ?? 8790);
   if (
@@ -72,14 +75,17 @@ export async function startSampleServer({
   });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(selected, "127.0.0.1", resolve);
+    server.listen(selected, "127.0.0.1", () => resolve(undefined));
   });
+  const address = server.address();
+  if (!address || typeof address === "string")
+    throw new Error("Expected TCP server address.");
   return {
-    port: server.address().port,
-    url: `http://127.0.0.1:${server.address().port}`,
+    port: address.port,
+    url: `http://127.0.0.1:${address.port}`,
     close: () =>
       new Promise((resolve, reject) => {
-        server.close((e) => (e ? reject(e) : resolve()));
+        server.close((e) => (e ? reject(e) : resolve(undefined)));
         server.closeIdleConnections();
       }),
   };

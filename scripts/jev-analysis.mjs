@@ -21,12 +21,15 @@ export const evaluateCandidates = async ({ transcript, questions, candidates, cl
   return judgments;
 };
 
+/**
+ * @param {{ transcript: any, questions: any, candidates: any, client: any, weights?: any }} options
+ */
 export const evaluateAndRankCandidates = async ({
   transcript,
   questions,
   candidates,
   client,
-  weights,
+  weights = undefined,
 }) => {
   const judgments = await evaluateCandidates({ transcript, questions, candidates, client });
   return {

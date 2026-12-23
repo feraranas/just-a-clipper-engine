@@ -28,8 +28,11 @@ const within = (root, target) => {
   const r = relative(root, target);
   return !isAbsolute(r) && r !== ".." && !r.startsWith(".." + sep);
 };
+/**
+ * @param {{ sampleRoot?: string, projectRoot?: string, environment?: NodeJS.ProcessEnv }} [options]
+ */
 export async function resolveSampleRoot({
-  sampleRoot,
+  sampleRoot = undefined,
   projectRoot = process.cwd(),
   environment = process.env,
 } = {}) {

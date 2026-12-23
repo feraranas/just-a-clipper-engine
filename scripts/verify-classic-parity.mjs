@@ -106,13 +106,18 @@ export const parseSsimScore = (stderr) => {
   return Number(match[1]);
 };
 
+/**
+ * @param {string} referenceDir
+ * @param {string} candidateDir
+ * @param {{ frames?: string[], minSsim?: number, measureFrame?: any }} [options]
+ */
 export const compareKeyframeSsim = async (
   referenceDir,
   candidateDir,
   {
     frames = ["frame-0.png", "frame-90.png", "frame-179.png"],
     minSsim = 0.95,
-    measureFrame,
+    measureFrame = undefined,
   } = {},
 ) => {
   const scores = {};
