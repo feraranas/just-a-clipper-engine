@@ -16,8 +16,8 @@ This directory is the maintained source for verifying user-facing behavior of ju
 
 ## Features
 
-- [Render audiogram template](./render-template.md): `remotion render AudiogramBasic` on the classic-v1 fixture (`clipctl journey render-classic-fixture`). **Proved.**
-- [Render animated explainer](./animated-explainer.md): `remotion render AnimatedExplainer` on `src/Explainer/sample.json` + synthetic presenter/audio fixtures (`clipctl journey render-explainer-fixture`). **Proved.**
+- [Render audiogram template](./render-template.md): `remotion render AudiogramBasic` on the classic-v1 fixture (`clipctl journey render-classic-fixture`). **Proved** (enforced in PR CI on render-path changes and on `main`).
+- [Render animated explainer](./animated-explainer.md): `remotion render AnimatedExplainer` on `src/Explainer/sample.json` + synthetic presenter/audio fixtures (`clipctl journey render-explainer-fixture`). **Proved** (enforced in PR CI on render-path changes and on `main`).
 - [Job debug console](./job-debug-console.md): `/debug/jobs` served by `publishing-server.mjs` against real `createJobStore` SQLite schema (`clipctl journey job-debug-console`). **Proved** (real headless Chrome DOM assertions + desktop/mobile screenshots).
 - [MCP live events & webhook delivery](./mcp-events.md): `events/subscribe`, `standardwebhooks` signing, acked vs. stopped delivery states, and `job-debug-store` health agreement (`clipctl journey mcp-events`). **Proved** offline with a local signed receiver.
 - **Offline regression fixtures:** `clipctl journey regressions` (capture new local failures with `npm run debug:capture-fixture -- --job-id <UUID> --out tests/fixtures/regressions/<name>`). **Proved** offline and enforced in `npm run test:ci`.

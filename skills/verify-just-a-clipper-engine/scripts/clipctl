@@ -68,12 +68,16 @@ journey_render_classic_fixture() {
     if [ $? -ne 0 ]; then ssim_pass="false"; fi
     set -e
   fi
-  node -e '
+  if ! node -e '
     const p=require(process.argv[1]), m=require(process.argv[2]), ssimPass=process.argv[3]==="true";
     const v=p.streams.find(s=>s.codec_type==="video"), a=p.streams.find(s=>s.codec_type==="audio");
     const checks={width:v.width===m.dimensions[0],height:v.height===m.dimensions[1],fps:v.r_frame_rate===m.fps+"/1",frames:Number(v.nb_frames)===180,codec:v.codec_name==="h264",audio:!!a,ssim:ssimPass};
     console.log(JSON.stringify({checks,pass:Object.values(checks).every(Boolean)},null,2));
-    process.exit(Object.values(checks).every(Boolean)?0:1);' "$E/ffprobe.json" "$FIXTURE/baseline-manifest.json" "$ssim_pass" > "$E/checks.json"
+    process.exit(Object.values(checks).every(Boolean)?0:1);' "$E/ffprobe.json" "$FIXTURE/baseline-manifest.json" "$ssim_pass" > "$E/checks.json"; then
+    cat "$E/checks.json" >&2
+    [ -f "$E/ssim.json" ] && cat "$E/ssim.json" >&2
+    die "render-classic-fixture checks failed; see $E"
+  fi
   echo "PASS render-classic-fixture evidence=$E"
 }
 
@@ -112,12 +116,15 @@ journey_render_explainer_fixture() {
   for f in 0 36 71; do ffmpeg -v error -y -i "$STATE/explainer.mp4" -vf "select=eq(n\,$f),scale=360:-1" -frames:v 1 "$E/frame-$f.png"; done
   ffmpeg -v error -i "$STATE/explainer.mp4" -map 0:a -f hash -hash sha256 - > "$E/audio-hash.txt"
   cp "$STATE/explainer.mp4" "$E/candidate.mp4"
-  node -e '
+  if ! node -e '
     const p=require(process.argv[1]);
     const v=p.streams.find(s=>s.codec_type==="video"), a=p.streams.find(s=>s.codec_type==="audio");
     const checks={width:v.width===720,height:v.height===1280,fps:v.r_frame_rate==="24/1",frames:Number(v.nb_frames)===72,codec:v.codec_name==="h264",audio:!!a};
     console.log(JSON.stringify({checks,pass:Object.values(checks).every(Boolean)},null,2));
-    process.exit(Object.values(checks).every(Boolean)?0:1);' "$E/ffprobe.json" > "$E/checks.json"
+    process.exit(Object.values(checks).every(Boolean)?0:1);' "$E/ffprobe.json" > "$E/checks.json"; then
+    cat "$E/checks.json" >&2
+    die "render-explainer-fixture checks failed; see $E"
+  fi
   echo "PASS render-explainer-fixture evidence=$E"
 }
 

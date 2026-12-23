@@ -4,6 +4,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
   merge_group:
+  workflow_dispatch:
   push:
     branches: [main]
 
@@ -70,10 +71,73 @@ jobs:
             -workers auto -cleanup -config spec/publishing.cfg spec/publishing.tla
       - run: git diff --check
 
+  render:
+    name: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Detect render-affecting path changes
+        id: changes
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            echo "Running Remotion renders on $EVENT_NAME."
+            exit 0
+          fi
+          MATCHES="$(git diff --name-only "$BASE_SHA"...HEAD | grep -E '^(src/|remotion\.config\.|package(-lock)?\.json$|tests/fixtures/classic-v1/|scripts/verify-classic-parity\.mjs$|skills/verify-just-a-clipper-engine/scripts/clipctl$|skills/verify-just-a-clipper-engine/evidence/final/render-classic-fixture/|\.github/workflows/pr\.yml$)' || true)"
+          if [ -n "$MATCHES" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            echo "Render-affecting paths changed:"
+            echo "$MATCHES"
+          else
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "No render-affecting paths changed; skipping Remotion renders."
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.changes.outputs.should_run == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install ffmpeg for Remotion render verification
+        if: steps.changes.outputs.should_run == 'true'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - if: steps.changes.outputs.should_run == 'true'
+        run: npm ci
+      - name: Render AudiogramBasic and AnimatedExplainer fixtures
+        if: steps.changes.outputs.should_run == 'true'
+        run: |
+          export RUN_ID="ci-render-${{ github.run_id }}-${{ github.run_attempt }}"
+          export CLIP_VERIFY_EVIDENCE="/tmp/verify-clipper-render-$RUN_ID"
+          trap 'skills/verify-just-a-clipper-engine/scripts/clipctl cleanup || true' EXIT
+          skills/verify-just-a-clipper-engine/scripts/clipctl launch
+          skills/verify-just-a-clipper-engine/scripts/clipctl doctor
+          skills/verify-just-a-clipper-engine/scripts/clipctl journey render-classic-fixture
+          skills/verify-just-a-clipper-engine/scripts/clipctl journey render-explainer-fixture
+          echo "=== classic checks.json ==="
+          cat "$CLIP_VERIFY_EVIDENCE/render-classic-fixture/checks.json"
+          if [ -f "$CLIP_VERIFY_EVIDENCE/render-classic-fixture/ssim.json" ]; then
+            echo "=== classic ssim.json ==="
+            cat "$CLIP_VERIFY_EVIDENCE/render-classic-fixture/ssim.json"
+          fi
+          echo "=== explainer checks.json ==="
+          cat "$CLIP_VERIFY_EVIDENCE/render-explainer-fixture/checks.json"
+      - name: Upload Remotion render evidence
+        if: always() && steps.changes.outputs.should_run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: remotion-render-evidence
+          path: /tmp/verify-clipper-render-ci-render-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: ignore
+
   readiness:
     name: pr-readiness
     if: github.event_name == 'pull_request'
-    needs: verify
+    needs: [verify, render]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
