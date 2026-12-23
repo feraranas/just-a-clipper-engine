@@ -139,6 +139,20 @@ export const migrateArtifactStorage = async ({
             continue;
           }
           const record = matches[0];
+          if (
+            queue.some(
+              (row) =>
+                row.artifact_relative_path === oldPath &&
+                row.artifact_hash !== record.hash,
+            )
+          ) {
+            report.unresolved.push({
+              reference: oldPath,
+              reason:
+                "Historical queue identities disagree; processing reference left unchanged.",
+            });
+            continue;
+          }
           const location = await artifactLocation(
             sourceRoots[0],
             record.newPath,
