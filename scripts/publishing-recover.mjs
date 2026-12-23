@@ -101,6 +101,7 @@ export const runRecoveryCli = async (
       });
       return 1;
     }
+    if (!lock) throw new Error("Recovery lock required");
     await lock.assertOwned();
     output(store.applyRecovery(inspection));
     return 0;

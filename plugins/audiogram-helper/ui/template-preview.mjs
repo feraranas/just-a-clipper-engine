@@ -11,10 +11,12 @@ app.ontoolresult = (result) =>
     app.openLink({ url }),
   );
 app.onerror = () => {
-  status.textContent =
-    "The preview connection failed. Use the preview link in the conversation.";
+  if (status)
+    status.textContent =
+      "The preview connection failed. Use the preview link in the conversation.";
 };
 app.connect().catch(() => {
-  status.textContent =
-    "Could not connect to ChatGPT. Use the preview link in the conversation.";
+  if (status)
+    status.textContent =
+      "Could not connect to ChatGPT. Use the preview link in the conversation.";
 });

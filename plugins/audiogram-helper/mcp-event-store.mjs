@@ -29,6 +29,10 @@ export function canonicalJson(value) {
 }
 
 // Called inside the owning jobs migration transaction, never a nested BEGIN.
+/**
+ * @param {any} db
+ * @param {{ eventOwnerMode?: string, ownerId?: string }} [options]
+ */
 export function migrateMcpEventStore(
   db,
   { eventOwnerMode = undefined, ownerId = undefined } = {},
@@ -166,6 +170,7 @@ export function createMcpEventStore({
         if (prior) {
           const existing = decode(prior);
           if (
+            !existing ||
             canonicalJson(job.result) !== canonicalJson(result) ||
             existing.name !== "audiogram.job.finished" ||
             !("progress_history" in existing.data) ||

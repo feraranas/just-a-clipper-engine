@@ -71,6 +71,10 @@ const redactSecrets = (value, sensitivePaths) => {
     );
 };
 
+/**
+ * @param {unknown} error
+ * @param {{ maximumLength?: number, sensitivePaths?: string[] }} [options]
+ */
 export const sanitizeErrorDiagnostic = (
   error,
   { maximumLength = defaultMaximumLength, sensitivePaths = [] } = {},

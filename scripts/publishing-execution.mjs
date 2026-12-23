@@ -85,7 +85,7 @@ export const createPublishingExecution = (dbPath) => {
       const row = db.prepare("SELECT * FROM publishing_attempts WHERE id = ?").get(id);
       if (!row || !edges[row.phase]?.includes(phase)) throw new Error("Invalid execution phase transition");
       const item = db.prepare("SELECT * FROM publishing_items WHERE id = ?").get(row.item_id);
-      if (getAttempt(row.item_id).id !== id || item.state !== states[row.phase]) throw new Error("Execution state mismatch");
+      if (!item || getAttempt(row.item_id)?.id !== id || item.state !== states[row.phase]) throw new Error("Execution state mismatch");
       for (const key of Object.keys(patch)) if (!["containerId", "uploadUri", "mediaId", "errorCode", "safeToRetry"].includes(key)) throw new Error("Unsupported checkpoint patch");
       for (const key of ["containerId", "mediaId"]) if (patch[key] !== undefined && !/^[0-9]+$/.test(patch[key])) throw new Error(`Invalid ${key}`);
       if (patch.errorCode !== undefined && !/^[A-Z0-9_]{1,80}$/.test(patch.errorCode)) throw new Error("Invalid errorCode");

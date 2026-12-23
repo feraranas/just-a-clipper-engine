@@ -175,7 +175,8 @@ export function createDeliveryStore({ db, getJob, transaction, decodeEvent }) {
       { principal = undefined, subscriptionId = undefined, now = Date.now() } = {},
     ) {
       const job = getJob(jobId);
-      if (!job || job.ownerId !== requireEventPrincipal(principal))
+      const ownerId = requireEventPrincipal(principal);
+      if (!job || job.ownerId !== ownerId)
         throw eventError(-32001, "Job access denied.");
       const rows = db
         .prepare(
@@ -184,7 +185,7 @@ export function createDeliveryStore({ db, getJob, transaction, decodeEvent }) {
         EXISTS(SELECT 1 FROM event_deliveries d WHERE d.subscription_id=s.id AND (d.status='stopped' OR (d.status='pending' AND d.attempts>0))) AS degraded
         FROM event_subscriptions s WHERE s.job_id=? AND s.owner_id=?`,
         )
-        .all(jobId, principal.id);
+        .all(jobId, ownerId);
       const active = rows.filter(
         (row) => row.state === "active" && row.expires_at > now,
       );

@@ -161,6 +161,21 @@ function executeCli({
   });
 }
 
+/**
+ * @param {{
+ *   jobId: string,
+ *   sourceUrl: string,
+ *   templateSelection?: any,
+ *   projectRoot: string,
+ *   jobStorePath: string,
+ *   diagnosticsRoot?: string,
+ *   environment?: NodeJS.ProcessEnv,
+ *   runCommand?: (opts: any) => Promise<any>,
+ *   spawnProcess?: typeof spawn,
+ *   isWorkerOutputIncomplete?: () => boolean,
+ *   finalizationSleep?: (ms: number) => Promise<void>,
+ * }} options
+ */
 export async function runJobWorker({
   jobId,
   sourceUrl,
@@ -375,12 +390,17 @@ if (
     ["variation", "variationId"],
   ])
     if (values[flag] !== undefined) templateSelection[key] = values[flag];
+  const jobId = values["job-id"];
+  const sourceUrl = values.url;
+  if (!jobId || !sourceUrl) {
+    throw new Error("--job-id and --url are required");
+  }
   await runJobWorker({
     templateSelection: Object.keys(templateSelection).length
       ? templateSelection
       : undefined,
-    jobId: values["job-id"],
-    sourceUrl: values.url,
+    jobId,
+    sourceUrl,
     projectRoot,
     jobStorePath: storePath,
     diagnosticsRoot: process.env.AUDIOGRAM_DIAGNOSTICS_ROOT,

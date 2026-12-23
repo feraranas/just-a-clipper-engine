@@ -48,6 +48,17 @@ const errorStatus = (error) =>
       ? 409
       : 400;
 
+/**
+ * @param {{
+ *   projectRoot?: string,
+ *   ledger: any,
+ *   publicRoot?: string,
+ *   pipelineLogPath?: string,
+ *   artifactRoot?: string,
+ *   debugReader?: any,
+ *   debugPublicRoot?: string,
+ * }} options
+ */
 export const createPublishingServer = ({
   projectRoot = process.cwd(),
   ledger,
@@ -75,7 +86,7 @@ export const createPublishingServer = ({
         reader: diagnostics,
         publicRoot: debugPublicRoot,
       })) return;
-      const url = new URL(request.url, "http://localhost");
+      const url = new URL(request.url ?? "/", "http://localhost");
       const parts = url.pathname.split("/").filter(Boolean);
       if (request.method === "GET" && url.pathname === "/api/items")
         return json(response, 200, { items: ledger.getQueue() });

@@ -40,7 +40,7 @@ export const runYoutubeLogin = async ({
     let oauth2Client;
     const server = createServer(async (request, response) => {
       try {
-        const requestUrl = new URL(request.url, "http://127.0.0.1");
+        const requestUrl = new URL(request.url ?? "/", "http://127.0.0.1");
         if (requestUrl.pathname !== "/oauth2callback") {
           response.writeHead(404).end("Not found");
           return;
@@ -57,7 +57,7 @@ export const runYoutubeLogin = async ({
         response.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
         response.end("Audiogram Inbox Google authorization complete. You can close this tab.");
         server.close();
-        resolveLogin();
+        resolveLogin(undefined);
       } catch (error) {
         response.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
         response.end(`Authorization failed: ${error.message}`);

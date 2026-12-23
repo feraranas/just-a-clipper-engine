@@ -32,6 +32,11 @@ export function migrateEventSubscriptions(db) {
 }
 
 // Works inside the caller's existing transaction: activation/reconciliation and append cannot lose a fact.
+/**
+ * @param {any} db
+ * @param {number} now
+ * @param {{ eventId?: string, subscriptionId?: string }} [options]
+ */
 export function enqueueEventDeliveries(
   db,
   now,
@@ -78,6 +83,16 @@ export function createSubscriptionStore({
       )
       .get(jobId, name)?.deletion_floor ?? 0;
   return {
+    /**
+     * @param {any} params
+     * @param {{
+     *   secrets?: any,
+     *   webhook?: any,
+     *   clock?: () => number,
+     *   validateResult?: (result: any, job: any) => Promise<any>,
+     *   signal?: AbortSignal,
+     * }} [options]
+     */
     async subscribe(
       { principal, name, arguments: args, delivery, ttlMs, cursor },
       {

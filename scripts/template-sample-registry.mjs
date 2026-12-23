@@ -126,6 +126,11 @@ export async function loadSampleRegistry(options = {}) {
     const template = listTemplates().find(
       (t) => t.id === e.templateId && t.version === e.templateVersion,
     );
+    if (!template) {
+      throw new Error(
+        `Unknown sample template: ${e.templateId}@${e.templateVersion}`,
+      );
+    }
     const entry = {
       ...e,
       root,

@@ -40,6 +40,8 @@ export function deriveSceneTiming(baseline, words, duration, fps = 24) {
       throw Error("Invalid scene sequence");
     segments[i].end = segments[i + 1].start;
   }
-  segments.at(-1).end = duration;
+  const lastSegment = segments.at(-1);
+  if (!lastSegment) throw Error("Invalid scene timing input");
+  lastSegment.end = duration;
   return { duration, fps, segments };
 }

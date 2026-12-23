@@ -18,7 +18,7 @@ export function createCandidateReviewStore(filename) {
       .prepare("SELECT record FROM candidate_reviews WHERE id=?")
       .get(id);
     let record = row ? JSON.parse(String(row.record)) : null;
-    if (record?.state === "preparing" && record.ownerPid) {
+    if (row && record?.state === "preparing" && record.ownerPid) {
       try {
         process.kill(record.ownerPid, 0);
       } catch (error) {
