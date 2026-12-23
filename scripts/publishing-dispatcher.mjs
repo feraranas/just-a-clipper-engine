@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveInstagramConfig } from "./publishing-config.mjs";
 import { resolveStorageConfig } from "./storage-config.mjs";
+import { assertLiveMutationAllowed } from "./live-mutation-guard.mjs";
 import { createPublishingLedger } from "./publishing-ledger.mjs";
 import { runPublishingCli } from "./publishing-run.mjs";
 
@@ -31,15 +32,24 @@ export const runDispatcher = async ({ pass, signal, intervalMs = 60000, wait = (
   }
 };
 
-export const runDispatcherCli = async (argv, { environment = process.env, output = value => console.log(JSON.stringify(value)), signal } = {}) => {
+/**
+ * @param {string[]} argv
+ * @param {{ environment?: NodeJS.ProcessEnv, output?: (value: any) => void, signal?: AbortSignal }} [options]
+ */
+export const runDispatcherCli = async (argv, { environment = process.env, output = value => console.log(JSON.stringify(value)), signal = undefined } = {}) => {
   if (argv.length !== 1 || argv[0] !== "--live") {
     output({ status: "stopped", errorCode: "DISPATCH_LIVE_FLAG_REQUIRED" });
     return 1;
   }
   let ledger;
   try {
-    const config = resolveInstagramConfig(environment);
     const storage = resolveStorageConfig(environment);
+    assertLiveMutationAllowed({
+      environment,
+      targetDbPath: storage.publishingDb,
+      operation: "publishing:dispatch -- --live",
+    });
+    const config = resolveInstagramConfig(environment);
     // Require an existing DB before opening a ledger that can initialize schema.
     const { realpath } = await import("node:fs/promises");
     await realpath(storage.publishingDb);

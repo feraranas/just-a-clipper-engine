@@ -62,3 +62,30 @@ test("explicit retry reserves one linked attempt and starts one worker", async (
     /eligible/,
   );
 });
+
+test("synchronous spawn failure marks reserved review failed instead of stranding preparing", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "candidate-sync-spawn-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const environment = {
+    AUDIOGRAM_DATA_ROOT: root,
+    AUDIOGRAM_LLM_PROVIDER: "chatgpt-oauth",
+    TYPESAFE_JEV_ENDPOINT: "https://example.com",
+    TYPESAFE_JEV_API_KEY: "fixture",
+  };
+  const runner = createCandidateReviewRunner({
+    projectRoot: root,
+    environment,
+    launch: () => {
+      throw new Error("EACCES spawn failed");
+    },
+  });
+  await assert.rejects(
+    runner.prepare({
+      url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      requestId: "req-sync-fail",
+    }),
+    /EACCES spawn failed/,
+  );
+  const saved = await runner.get({ reviewId: "req-sync-fail" });
+  assert.equal(saved.state, "failed");
+});

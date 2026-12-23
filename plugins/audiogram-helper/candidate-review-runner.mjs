@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { launchWorkerProcess } from "./worker-process.mjs";
+import { sha256Canonical } from "../../scripts/canonical-json.mjs";
 import {
   candidateDependencies,
   reviewDatabase,
@@ -27,24 +28,44 @@ export function createCandidateReviewRunner({
   const start = (requestId, args) => {
     const finish = () =>
       access((s) => {
-        const current = s.get(requestId);
-        if (current?.state === "preparing")
-          s.save({
-            ...current,
-            state: current.step === "queued" ? "failed" : "unknown",
-            error:
-              "Processing ended before a complete review was saved. Inspect before retrying.",
-          });
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const current = s.get(requestId);
+          if (current?.state !== "preparing") return;
+          try {
+            s.update(requestId, sha256Canonical(current), (record) => {
+              if (record.state !== "preparing") return record;
+              return {
+                ...record,
+                state: record.step === "queued" ? "failed" : "unknown",
+                error:
+                  "Processing ended before a complete review was saved. Inspect before retrying.",
+              };
+            });
+            return;
+          } catch (error) {
+            if (
+              !(error instanceof Error) ||
+              !/Saved progress changed/.test(error.message)
+            ) {
+              throw error;
+            }
+          }
+        }
       });
-    launchWorkerProcess({
-      args: [join(projectRoot, "scripts/candidate-review-run.mjs"), ...args],
-      cwd: projectRoot,
-      environment,
-      stdio: "ignore",
-      ...(launch ? { spawnProcess: launch } : {}),
-      onSpawnError: finish,
-      onExit: finish,
-    });
+    try {
+      launchWorkerProcess({
+        args: [join(projectRoot, "scripts/candidate-review-run.mjs"), ...args],
+        cwd: projectRoot,
+        environment,
+        stdio: "ignore",
+        ...(launch ? { spawnProcess: launch } : {}),
+        onSpawnError: finish,
+        onExit: finish,
+      });
+    } catch (error) {
+      finish();
+      throw error;
+    }
   };
   return {
     async prepare({ url, requestId }) {

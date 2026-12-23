@@ -44,3 +44,30 @@ test("shutdown during an item prevents remaining items from starting", async () 
   await dispatchPass({list:() => [item("one"), item("two")], accountId:"2", now:() => now, signal:controller.signal, run:async id => {seen.push(id); controller.abort(); return {status:"pending"};}});
   assert.deepEqual(seen, ["one"]);
 });
+
+test("offline verification guard blocks live dispatcher CLI before starting", async (t) => {
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { createPublishingLedger } = await import("./publishing-ledger.mjs");
+  const root = mkdtempSync(join(tmpdir(), "dispatcher-offline-guard-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const ledger = createPublishingLedger(join(root, "instagram-publishing.sqlite"));
+  ledger.close();
+
+  const messages = [];
+  const code = await runDispatcherCli(["--live"], {
+    environment: {
+      AUDIOGRAM_DATA_ROOT: root,
+      AUDIOGRAM_VERIFY_OFFLINE: "1",
+      INSTAGRAM_ACCOUNT_ID: "17841400000001",
+      INSTAGRAM_PAGE_ID: "10000000000001",
+      INSTAGRAM_USERNAME: "test_account",
+      INSTAGRAM_PAGE_ACCESS_TOKEN: "test-token",
+    },
+    output: (x) => messages.push(x),
+  });
+  assert.equal(code, 1);
+  assert.equal(messages.some((m) => m.status === "dispatcher_started"), false);
+  assert.equal(messages[0]?.errorCode, "DISPATCH_CONFIGURATION_ERROR");
+});
