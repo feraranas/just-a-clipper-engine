@@ -5,5 +5,10 @@ echo "Running pre-push verification..."
 npm run verify:feature-docs
 npm run lint
 npm run test:ci
+if command -v bun >/dev/null 2>&1; then
+  TEAR_NO_NAMESPACES=1 npm run test:tear
+else
+  echo "Skipping local Tear suite (bun not installed); CI will run npm run test:tear."
+fi
 git diff --check
 echo "Pre-push verification passed."
