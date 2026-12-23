@@ -228,7 +228,7 @@ export const createPublishingLedger = (
           `Expected item ${id} to be ${fromState}, but it is ${row.state}`,
         );
       }
-      if (!states.includes(toState) || !transitions.get(fromState).has(toState)) {
+      if (!states.includes(toState) || !transitions.get(fromState)?.has(toState)) {
         throw new Error(`Invalid transition: ${fromState} -> ${toState}`);
       }
 
@@ -308,13 +308,12 @@ export const createPublishingLedger = (
           timestamp,
           timestamp,
         );
-      return getItem(
-        database
-          .prepare(
-            "SELECT id FROM publishing_items WHERE artifact_relative_path = ? AND artifact_hash = ?",
-          )
-          .get(artifactRelativePath, artifactHash).id,
-      );
+      const row = database
+        .prepare(
+          "SELECT id FROM publishing_items WHERE artifact_relative_path = ? AND artifact_hash = ?",
+        )
+        .get(artifactRelativePath, artifactHash);
+      return row ? getItem(row.id) : null;
     },
     getQueue: (filters = {}) => {
       const clauses = [];
@@ -406,8 +405,13 @@ export const createPublishingLedger = (
             WHERE id = ? AND state IN ('queued', 'approved')
           `)
           .run(value, now(), now(), id);
-        if (database.prepare("SELECT changes() AS count").get().count !== 1) {
-          throw new Error(`Cannot reject item in state: ${getItem(id).state}`);
+        const changed = Number(
+          database.prepare("SELECT changes() AS count").get()?.count ?? 0,
+        );
+        if (changed !== 1) {
+          throw new Error(
+            `Cannot reject item in state: ${getItem(id)?.state ?? "missing"}`,
+          );
         }
         return getItem(id);
       });

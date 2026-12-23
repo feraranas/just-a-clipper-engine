@@ -39,6 +39,7 @@ export const processClipPackages = async ({
   const result = {
     packages: { ready: 0, failed: 0 },
     treatments: { rendered: 0, failed: 0 },
+    /** @type {Array<{ stage: string, code: string, packageId: any }>} */
     failures: [],
   };
   const transcriptsById = new Map();

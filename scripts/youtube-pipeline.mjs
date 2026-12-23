@@ -104,7 +104,7 @@ const executePipeline = async () => {
       const state = randomBytes(32).toString("hex");
       const server = createServer(async (request, response) => {
         try {
-          const requestUrl = new URL(request.url, "http://127.0.0.1");
+          const requestUrl = new URL(request.url ?? "/", "http://127.0.0.1");
 
           if (requestUrl.pathname !== "/oauth2callback") {
             response.writeHead(404).end("Not found");
@@ -143,7 +143,7 @@ const executePipeline = async () => {
             "Audiogram Inbox authorization complete. You can close this tab.",
           );
           server.close();
-          resolve();
+          resolve(undefined);
         } catch (error) {
           response.writeHead(400, {
             "Content-Type": "text/plain; charset=utf-8",
@@ -181,6 +181,9 @@ const executePipeline = async () => {
     });
   }
 
+  if (!oauth2Client) {
+    throw new Error("OAuth client was not initialized");
+  }
   oauth2Client.on("tokens", async (tokens) => {
     storedTokens = mergeOAuthTokens(storedTokens, tokens);
     await writeFile(tokenPath, `${JSON.stringify(storedTokens, null, 2)}\n`, {

@@ -34,8 +34,11 @@ export function prepareNarration(environment = process.env) {
       ],
       { timeout: 30000 },
     );
+    const rhubarbPath = environment.AUDIOGRAM_RHUBARB_PATH;
+    if (!rhubarbPath)
+      throw new Error("AUDIOGRAM_RHUBARB_PATH is required for narration");
     execFileSync(
-      environment.AUDIOGRAM_RHUBARB_PATH,
+      rhubarbPath,
       [
         "-f",
         "json",

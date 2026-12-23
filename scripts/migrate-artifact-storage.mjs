@@ -61,6 +61,7 @@ export const migrateArtifactStorage = async ({
   });
   let processing;
   const mappings = new Map();
+  /** @type {{ apply: boolean, migrated: Array<Record<string, any>>, unresolved: Array<{ reference: string, reason: string }> }} */
   const report = { apply, migrated: [], unresolved: [] };
   try {
     if (processingDb && (await exists(processingDb)))

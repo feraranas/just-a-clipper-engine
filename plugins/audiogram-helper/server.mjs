@@ -124,10 +124,10 @@ function makeMcpServer({
                   .map(
                     (t) =>
                       `${t.name}: ${t.description} Input: ${t.supportedInput}. ${t.workflow === "explainer" ? "Start with prepare_candidate_review, then select_candidate_review and continue_explainer; do not use create_audiogram." : "Start with create_audiogram."} Variations: ${t.variations.map((v) => `${v.variationId} (${v.description})`).join(", ")}. Default selection: ${JSON.stringify(t.defaultSelection)}.${t.variations
-                        .filter((v) => v.preview)
+                        .filter((v) => Boolean(v.preview))
                         .map(
                           (v) =>
-                            `\n[Preview ${t.name} (${v.variationId})](${v.preview.pageUrl})`,
+                            `\n[Preview ${t.name} (${v.variationId})](${v.preview?.pageUrl})`,
                         )
                         .join("")}`,
                   )
@@ -312,6 +312,22 @@ async function readJsonBody(request) {
   }
 }
 
+/**
+ * @param {{
+ *   projectRoot?: string,
+ *   runner?: any,
+ *   port?: number,
+ *   templateCatalog?: any,
+ *   principalResolver?: (request: any) => any,
+ *   candidateRunner?: any,
+ *   explainerRunner?: any,
+ *   environment?: NodeJS.ProcessEnv,
+ *   webhookClient?: any,
+ *   spawnProcess?: any,
+ *   isProcessAlive?: (pid: number) => boolean,
+ *   clock?: () => number,
+ * }} [options]
+ */
 export async function startMcpServer({
   projectRoot = undefined,
   runner = undefined,
@@ -488,7 +504,7 @@ export async function startMcpServer({
       httpServer.once("error", reject);
       httpServer.listen(port, HOST, () => {
         httpServer.off("error", reject);
-        resolve();
+        resolve(undefined);
       });
     });
   } catch (error) {
@@ -520,7 +536,9 @@ export async function startMcpServer({
         await dispatcher?.stop();
         await handler.close();
         await new Promise((resolve, reject) =>
-          httpServer.close((error) => (error ? reject(error) : resolve())),
+          httpServer.close((error) =>
+            error ? reject(error) : resolve(undefined),
+          ),
         );
         store?.close();
       })()),

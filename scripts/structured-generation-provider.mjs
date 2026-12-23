@@ -116,6 +116,11 @@ const safeHttpStatus = (error) =>
     ? error.status
     : undefined;
 
+/**
+ * @param {any} config
+ * @param {Record<string, any>} [dependencies]
+ * @param {{ name: string, instructions: string, jsonSchema: any, outputSchema?: any } | null} [task]
+ */
 const createProvider = (config, dependencies = {}, task = null) => {
   exactKeys(dependencies, dependencyKeys, "provider dependency");
   const providerId = config?.providerId;
@@ -261,6 +266,9 @@ const createProvider = (config, dependencies = {}, task = null) => {
             once: true,
           });
         try {
+          if (!officialClient) {
+            throw new Error("Official client not initialized");
+          }
           response = await officialClient.responses.create(body, {
             signal: operationController.signal,
             maxRetries: 0,

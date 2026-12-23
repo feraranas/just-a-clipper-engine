@@ -32,6 +32,7 @@ export const recoveryFixture = async (t) => {
     caption: "approved",
     accountId: "2",
   });
+  if (!item) throw new Error("Failed to enqueue recovery fixture item");
   ledger.approveItem(item.id, "2026-10-03T00:00:00Z");
   ledger.claimDueApprovedItem("2026-10-13T00:00:00Z");
   const attemptId = execution.beginAttempt(item.id);

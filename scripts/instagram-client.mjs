@@ -2,6 +2,16 @@ import { setTimeout as delay } from "node:timers/promises";
 import { sanitizePublishingDiagnostic } from "./publishing-diagnostics.mjs";
 
 export class InstagramError extends Error {
+  /**
+   * @param {string} operation
+   * @param {string} code
+   * @param {{
+   *   httpStatus?: number | null,
+   *   providerCode?: number | null,
+   *   providerSubcode?: number | null,
+   *   ambiguous?: boolean,
+   * }} [options]
+   */
   constructor(operation, code, { httpStatus = null, providerCode = null, providerSubcode = null, ambiguous = false } = {}) {
     super(`${operation}: ${code}`);
     this.operation = operation;
@@ -29,6 +39,16 @@ export const createInstagramClient = ({ token, version, fetchImpl = fetch, sleep
   if (!/^v[0-9]+\.[0-9]+$/.test(version)) throw new Error("Valid Graph version required");
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300000) throw new Error("Bounded timeout required");
   const graph = `https://graph.facebook.com/${version}`;
+  /**
+   * @param {string} operation
+   * @param {string} url
+   * @param {{
+   *   method?: string,
+   *   body?: any,
+   *   headers?: Record<string, string>,
+   *   duplex?: string,
+   * }} [options]
+   */
   const request = async (operation, url, { method = "GET", body = undefined, headers = {}, duplex = undefined } = {}) => {
     const write = method !== "GET";
     for (let attempt = 0; attempt < (write ? 1 : 3); attempt++) {

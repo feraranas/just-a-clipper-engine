@@ -3,6 +3,13 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 
 // One shared HTTP entry, fresh MCP instances per request. No job store is owned here.
+/**
+ * @param {{
+ *   makeServer?: (ctx: any) => any,
+ *   principalResolver?: (req: any) => any,
+ *   eventHandler?: (server: any, ctx: any) => any,
+ * }} [options]
+ */
 export function createMcpHttpHandler({
   makeServer = undefined,
   principalResolver = undefined,

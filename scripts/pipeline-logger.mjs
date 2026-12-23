@@ -26,6 +26,7 @@ const measurements = ["durationMs", "count"];
 // Normalize reads and writes; never serialize arbitrary payloads or errors.
 export const normalizePipelineEvent = (input, timestamp) => {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  /** @type {Record<string, any>} */
   const event = {};
   if (typeof timestamp === "string") event.timestamp = timestamp.slice(0, 64);
   for (const key of identifiers) {
@@ -44,6 +45,15 @@ export const normalizePipelineEvent = (input, timestamp) => {
   return event.stage && event.status ? event : null;
 };
 
+/**
+ * @param {{
+ *   logPath?: string,
+ *   now?: () => string,
+ *   onError?: (error: any) => any,
+ *   durableSink?: { record: (event: any) => any, flush: () => any },
+ *   maxFileBytes?: number,
+ * }} [options]
+ */
 export const createPipelineLogger = ({
   logPath = undefined,
   now = () => new Date().toISOString(),

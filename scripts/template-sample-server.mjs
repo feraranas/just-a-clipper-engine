@@ -35,11 +35,11 @@ export async function startSampleServer({
       res.setHeader("Content-Length", Buffer.byteLength(body));
       res.end(req.method === "HEAD" ? undefined : body);
     };
-    if (!["GET", "HEAD"].includes(req.method)) {
+    if (!req.method || !["GET", "HEAD"].includes(req.method)) {
       res.setHeader("Allow", "GET, HEAD");
       return reply(405, "Method not allowed.");
     }
-    const route = req.url?.split("?")[0];
+    const route = (req.url ?? "/").split("?")[0];
     if (route === "/health")
       return reply(200, JSON.stringify({ status: "ok" }), "application/json");
     const entry = entries.find(

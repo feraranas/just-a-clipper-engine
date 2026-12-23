@@ -91,6 +91,8 @@ const failedItem = ledger.enqueueArtifact({
   caption: "Second caption",
   accountId: "ig-offline-1",
 });
+assert.ok(queuedItem, "Expected queuedItem to be created");
+assert.ok(failedItem, "Expected failedItem to be created");
 ledger.approveItem(failedItem.id, "2026-10-01T10:00:00Z");
 ledger.claimDueApprovedItem("2026-10-02T10:00:00Z", { itemId: failedItem.id });
 const attemptId = execution.beginAttempt(failedItem.id);
@@ -248,10 +250,9 @@ try {
   await waitFor(
     "document.querySelector('#queue-message').textContent.includes('Caption saved')",
   );
-  assert.equal(
-    ledger.getPublishingItem(queuedItem.id).caption,
-    "Edited caption from headless Chrome",
-  );
+  const savedRow = ledger.getPublishingItem(queuedItem.id);
+  assert.ok(savedRow);
+  assert.equal(savedRow.caption, "Edited caption from headless Chrome");
 
   // 2. Empty schedule guard before approve
   await evaluate(`(() => {
@@ -272,6 +273,7 @@ try {
     "[...document.querySelectorAll('.queue-card')].find(c => c.innerText.includes('Primary Reel'))?.querySelector('.queue-state')?.textContent === 'approved'",
   );
   const approvedRow = ledger.getPublishingItem(queuedItem.id);
+  assert.ok(approvedRow);
   assert.equal(approvedRow.state, "approved");
   assert.equal(
     approvedRow.approvedCaption,
@@ -289,6 +291,7 @@ try {
     "[...document.querySelectorAll('.queue-card')].find(c => c.innerText.includes('Primary Reel'))?.querySelector('.queue-state')?.textContent === 'rejected'",
   );
   const rejectedRow = ledger.getPublishingItem(queuedItem.id);
+  assert.ok(rejectedRow);
   assert.equal(rejectedRow.state, "rejected");
   assert.equal(rejectedRow.approvedAt, null);
   assert.equal(rejectedRow.approvedCaption, null);
@@ -341,7 +344,7 @@ try {
     ]);
     if (chrome.exitCode === null) chrome.kill("SIGKILL");
   }
-  await new Promise((resolve) => server.close(() => resolve()));
+  await new Promise((resolve) => server.close(() => resolve(undefined)));
   execution.close();
   ledger.close();
   await rm(root, {

@@ -215,6 +215,10 @@ export function createJobDebugReader({
         };
       });
     },
+    /**
+     * @param {string} id
+     * @param {{ cursor?: string, limit?: number }} [options]
+     */
     async events(id, { cursor = undefined, limit = undefined } = {}) {
       read((db) => requireJob(db, id));
       const count = limitValue(limit),
@@ -244,8 +248,9 @@ export function createJobDebugReader({
         const start = reset ? 0 : (after?.offset ?? 0);
         const buffer = Buffer.alloc(Math.min(1024 * 1024, stat.size - start));
         const { bytesRead } = await file.read(buffer, 0, buffer.length, start);
-        const data = buffer.subarray(0, bytesRead),
-          events = [];
+        const data = buffer.subarray(0, bytesRead);
+        /** @type {Array<Record<string, any> & { id: string }>} */
+        const events = [];
         let pos = 0,
           malformed = 0;
         while (pos < data.length && events.length < count) {
@@ -292,7 +297,7 @@ export function createJobDebugReader({
       } catch (error) {
         if (error.code === "ENOENT")
           return {
-            events: [],
+            events: /** @type {Array<Record<string, any> & { id: string }>} */ ([]),
             cursor: null,
             nextCursor: null,
             availability: "missing",
@@ -306,6 +311,10 @@ export function createJobDebugReader({
         await file?.close();
       }
     },
+    /**
+     * @param {string} id
+     * @param {{ cursor?: string, limit?: number }} [options]
+     */
     deliveries(id, { cursor = undefined, limit = undefined } = {}) {
       const count = limitValue(limit),
         after = decode(cursor, "deliveries");

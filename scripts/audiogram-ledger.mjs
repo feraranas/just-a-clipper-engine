@@ -760,13 +760,25 @@ const recipeForLegacyJob = ({
     : LEGACY_UNKNOWN_SELECTION_RECIPE;
 };
 
+/**
+ * @param {any} database
+ * @param {{
+ *   jobId: any,
+ *   transcriptId?: number | null,
+ *   selectionRecipe: any,
+ *   provenance?: { responseId?: string, usage?: Record<string, unknown> },
+ *   result: any,
+ *   createdAt: string,
+ *   updatedAt: string,
+ * }} params
+ */
 const insertSelectionRun = (
   database,
   {
     jobId,
     transcriptId = null,
     selectionRecipe,
-    provenance = /** @type {{ responseId?: string; usage?: Record<string, unknown> }} */ ({}),
+    provenance = {},
     result,
     createdAt,
     updatedAt,
@@ -987,7 +999,7 @@ export const openAudiogramLedger = (
       database.exec("PRAGMA foreign_keys = ON");
       validateSchemaVersion2(database);
     }
-    if (!database.prepare("PRAGMA foreign_keys").get().foreign_keys) {
+    if (!database.prepare("PRAGMA foreign_keys").get()?.foreign_keys) {
       database.exec("PRAGMA foreign_keys = ON");
     }
     database.exec("PRAGMA journal_mode = WAL");
@@ -1177,7 +1189,7 @@ export const openAudiogramLedger = (
         if (!isPlainObject(value)) throw new Error("Invalid provider usage");
         for (const [nestedKey, nestedValue] of Object.entries(value))
           if (
-            !nested.get(key).has(nestedKey) ||
+            !nested.get(key)?.has(nestedKey) ||
             !Number.isSafeInteger(nestedValue) ||
             nestedValue < 0
           )
@@ -1363,10 +1375,11 @@ export const openAudiogramLedger = (
           timestamp,
           timestamp,
         );
+      if (!upsertedTranscript) throw new Error("Failed to persist transcript");
       insertPackages(jobId, normalizedPackages, timestamp);
       insertSelectionRun(database, {
         jobId,
-        transcriptId: upsertedTranscript.id,
+        transcriptId: Number(upsertedTranscript.id),
         selectionRecipe: requestedRecipe,
         provenance,
         result,
@@ -1402,10 +1415,15 @@ export const openAudiogramLedger = (
   return {
     close: () => database.close(),
     countPackageJobs: () =>
-      database.prepare("SELECT COUNT(*) AS count FROM package_jobs").get()
-        .count,
+      Number(
+        database.prepare("SELECT COUNT(*) AS count FROM package_jobs").get()
+          ?.count ?? 0,
+      ),
     countVideos: () =>
-      database.prepare("SELECT COUNT(*) AS count FROM videos").get().count,
+      Number(
+        database.prepare("SELECT COUNT(*) AS count FROM videos").get()?.count ??
+          0,
+      ),
     ensureTreatmentRun: ({ packageId, treatmentId, treatmentVersion }) => {
       const timestamp = now();
       database

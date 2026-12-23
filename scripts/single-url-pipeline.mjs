@@ -452,7 +452,7 @@ export const runSingleUrlPipeline = async ({
     };
   } catch (error) {
     let artifactPaths = [];
-    if (ledger && source && packageVersion) {
+    if (ledger && source && packageVersion && storage) {
       try {
         artifactPaths = await listRenderedArtifacts({
           ledger,

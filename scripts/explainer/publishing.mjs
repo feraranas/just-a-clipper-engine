@@ -67,6 +67,7 @@ export async function queueExplainer({
       .getQueue()
       .find(
         (item) =>
+          item !== null &&
           item.artifactRelativePath === artifactRelativePath &&
           item.artifactHash === artifactHash,
       );

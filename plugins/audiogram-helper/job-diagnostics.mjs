@@ -28,6 +28,9 @@ export function validateJobId(jobId) {
   return jobId;
 }
 
+/**
+ * @param {{ projectRoot?: string, diagnosticsRoot?: string }} [options]
+ */
 export function resolveDiagnosticsRoot({
   projectRoot = process.cwd(),
   diagnosticsRoot = undefined,
@@ -37,6 +40,19 @@ export function resolveDiagnosticsRoot({
   );
 }
 
+/**
+ * @param {{
+ *   projectRoot?: string,
+ *   diagnosticsRoot?: string,
+ *   jobId?: string,
+ *   now?: () => string,
+ *   onError?: (error: any) => any,
+ *   retentionDays?: number,
+ *   currentTime?: number,
+ *   maxFileBytes?: number,
+ *   durableSink?: { record: (event: any) => any, flush: () => any },
+ * }} [options]
+ */
 export function createJobDiagnostics({
   projectRoot = process.cwd(),
   diagnosticsRoot = undefined,
@@ -50,7 +66,7 @@ export function createJobDiagnostics({
   maxFileBytes = defaultMaxFileBytes,
   durableSink = undefined,
 } = {}) {
-  validateJobId(jobId);
+  const validJobId = validateJobId(jobId);
   if (
     !Number.isInteger(retentionDays) ||
     retentionDays < 1 ||
@@ -66,7 +82,7 @@ export function createJobDiagnostics({
       "maxFileBytes must be an integer between 1024 and 52428800",
     );
   const root = resolveDiagnosticsRoot({ projectRoot, diagnosticsRoot });
-  const directory = join(root, jobId);
+  const directory = join(root, validJobId);
   const files = Object.freeze(
     Object.fromEntries(
       Object.entries(filenames).map(([key, name]) => [
@@ -178,20 +194,23 @@ export function createJobDiagnostics({
   });
 }
 
+/**
+ * @param {{ projectRoot?: string, diagnosticsRoot?: string, jobId?: string, limit?: number }} [options]
+ */
 export async function readJobDiagnostics({
   projectRoot = process.cwd(),
   diagnosticsRoot = undefined,
   jobId = undefined,
   limit = 100,
 } = {}) {
-  validateJobId(jobId);
+  const validJobId = validateJobId(jobId);
   const directory = join(
     resolveDiagnosticsRoot({ projectRoot, diagnosticsRoot }),
-    jobId,
+    validJobId,
   );
   const eventsPath = join(directory, filenames.events);
   const events = (await readPipelineEvents(eventsPath, { limit }))
-    .filter((event) => event.jobId === jobId && event.runId === jobId)
+    .filter((event) => event.jobId === validJobId && event.runId === validJobId)
     .reverse();
   return { found: events.length > 0, events };
 }

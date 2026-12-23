@@ -645,13 +645,15 @@ export const acquireClipPackageAssets = async (
     projectRoot,
     stagingId,
   });
+  const stagingDirectory = paths.stagingDirectory;
+  if (!stagingDirectory) throw new Error("Staging directory is required");
   let ownsStagingDirectory = false;
   try {
     await mkdir(paths.parentDirectory, { recursive: true });
-    await mkdir(paths.stagingDirectory);
+    await mkdir(stagingDirectory);
     ownsStagingDirectory = true;
 
-    const audioTemplate = join(paths.stagingDirectory, "audio.%(ext)s");
+    const audioTemplate = join(stagingDirectory, "audio.%(ext)s");
     await runCommand(
       "yt-dlp",
       buildPartialAudioArgs({
@@ -659,7 +661,7 @@ export const acquireClipPackageAssets = async (
         outputTemplate: audioTemplate,
       }),
     );
-    const audioPath = join(paths.stagingDirectory, "audio.wav");
+    const audioPath = join(stagingDirectory, "audio.wav");
     await assertNonemptyFile(audioPath, "audio");
     const { stdout: durationOutput } = await runCommand("ffprobe", [
       "-v",
@@ -697,7 +699,7 @@ export const acquireClipPackageAssets = async (
         validatedPackage,
       );
     } else {
-      const captionTemplate = join(paths.stagingDirectory, "captions.%(ext)s");
+      const captionTemplate = join(stagingDirectory, "captions.%(ext)s");
       await runCommand(
         "yt-dlp",
         buildCaptionArgs({
@@ -706,7 +708,7 @@ export const acquireClipPackageAssets = async (
           automatic: false,
         }),
       );
-      let srtPath = await findGeneratedFile(paths.stagingDirectory, ".srt");
+      let srtPath = await findGeneratedFile(stagingDirectory, ".srt");
       captionsProvenance = "youtube_creator";
       if (!srtPath) {
         await runCommand(
@@ -717,7 +719,7 @@ export const acquireClipPackageAssets = async (
             automatic: true,
           }),
         );
-        srtPath = await findGeneratedFile(paths.stagingDirectory, ".srt");
+        srtPath = await findGeneratedFile(stagingDirectory, ".srt");
         captionsProvenance = "youtube_auto";
       }
       if (!srtPath) {
@@ -733,18 +735,18 @@ export const acquireClipPackageAssets = async (
         splitCaptionsIntoTimedWords(captions),
         validatedPackage,
       );
-      await removeGeneratedFiles(paths.stagingDirectory, ".srt");
+      await removeGeneratedFiles(stagingDirectory, ".srt");
     }
     if (localCaptions.length === 0) {
       throw new Error("YouTube captions do not overlap the selected clip");
     }
-    const captionsPath = join(paths.stagingDirectory, "captions.json");
+    const captionsPath = join(stagingDirectory, "captions.json");
     await writeFile(
       captionsPath,
       `${JSON.stringify(localCaptions, null, 2)}\n`,
     );
 
-    const thumbnailTemplate = join(paths.stagingDirectory, "thumbnail.%(ext)s");
+    const thumbnailTemplate = join(stagingDirectory, "thumbnail.%(ext)s");
     await runCommand(
       "yt-dlp",
       buildThumbnailArgs({
@@ -753,7 +755,7 @@ export const acquireClipPackageAssets = async (
       }),
     );
     const thumbnailPath = await findGeneratedFile(
-      paths.stagingDirectory,
+      stagingDirectory,
       ".jpg",
     );
     if (!thumbnailPath) {
@@ -761,7 +763,7 @@ export const acquireClipPackageAssets = async (
     }
     await assertNonemptyFile(thumbnailPath, "thumbnail");
 
-    const manifestPath = join(paths.stagingDirectory, "package.json");
+    const manifestPath = join(stagingDirectory, "package.json");
     await writeFile(
       manifestPath,
       `${JSON.stringify(
@@ -811,11 +813,11 @@ export const acquireClipPackageAssets = async (
 
     const staged = await inspectClipPackageDirectory(
       validatedPackage,
-      paths.stagingDirectory,
+      stagingDirectory,
       { projectRoot, kind: "staged" },
     );
     try {
-      await rename(paths.stagingDirectory, paths.finalDirectory);
+      await rename(stagingDirectory, paths.finalDirectory);
       ownsStagingDirectory = false;
       return staged.assets.map(({ role, provenance }) => ({
         role,
@@ -834,7 +836,7 @@ export const acquireClipPackageAssets = async (
     }
   } finally {
     if (ownsStagingDirectory) {
-      await rm(paths.stagingDirectory, { recursive: true, force: true });
+      await rm(stagingDirectory, { recursive: true, force: true });
     }
   }
 };
