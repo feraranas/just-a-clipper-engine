@@ -19,7 +19,9 @@
 
 ## Driving it with clipctl
 
-Preconditions:
+- **Automated offline journey (enforced in PR CI):** Run `clipctl journey mcp-helper`. Starts the real MCP server on an ephemeral loopback port with `AUDIOGRAM_CLIP_SELECTOR=youtube-heatmap` and isolated temp storage, then proves modern `2026-07-28` negotiation + 10-tool discovery + `list_video_templates` + `ui://video-templates/v1.html` resource read, invalid URL/template/job-ID rejection, stateless legacy `tools/call`, non-loopback `Host` `403`, malformed JSON `400`, and modern header mismatch `400` / `-32020`. Evidence lands in `evidence/$RUN_ID/mcp-helper/{checks.json,transcript.json}`.
+
+Manual full-job preconditions:
 
 - Node >= 22.13, dependencies current (`clipctl doctor`), no `.env` in the checkout (or one without secrets). The startup check needs either `AUDIOGRAM_CLIP_SELECTOR=youtube-heatmap` (no LLM) or an LLM provider, and both or neither of `TYPESAFE_JEV_ENDPOINT`/`TYPESAFE_JEV_API_KEY`.
 
