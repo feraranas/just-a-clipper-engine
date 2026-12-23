@@ -239,7 +239,7 @@ const createProvider = (config, dependencies = {}, task = null) => {
         text: {
           format: {
             name: task?.name ?? FORMAT_NAME,
-            type: "json_schema",
+            type: /** @type {"json_schema"} */ ("json_schema"),
             schema: boundSchema,
             strict: true,
           },

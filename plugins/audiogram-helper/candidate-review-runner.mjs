@@ -12,10 +12,17 @@ import {
 } from "../../scripts/candidate-review.mjs";
 import { parseYouTubeVideoUrl } from "../../scripts/youtube-url-core.mjs";
 
+/**
+ * @param {{
+ *   projectRoot: string,
+ *   environment?: NodeJS.ProcessEnv,
+ *   launch?: any,
+ * }} options
+ */
 export function createCandidateReviewRunner({
   projectRoot,
   environment = process.env,
-  launch,
+  launch = undefined,
 }) {
   const access = (operation) => {
     const store = createCandidateReviewStore(reviewDatabase(environment));

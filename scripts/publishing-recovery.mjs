@@ -54,6 +54,12 @@ export const verifyRecoveryArtifact = async (config, snapshot) => {
   await artifact.handle.close();
 };
 
+/**
+ * @returns {Promise<
+ *   | { eligible: false, reasonCode: string, expected?: { itemId: string, attemptId: string, containerId: string, fingerprint: string }, diagnostic?: Record<string, any> }
+ *   | { eligible: true, reasonCode: string, expected: { itemId: string, attemptId: string, containerId: string, fingerprint: string }, diagnostic: Record<string, any> }
+ * >}
+ */
 export const inspectRecovery = async ({
   store,
   client,
@@ -69,7 +75,8 @@ export const inspectRecovery = async ({
     uploadPhase: "error",
     processingPhase: "not_started",
   });
-  if (!preliminary.eligible) return preliminary;
+  if (!preliminary.eligible)
+    return { eligible: false, reasonCode: preliminary.reasonCode };
   await verifyArtifact(config, snapshot);
   await client.verifyAccount({
     accountId: config.accountId,

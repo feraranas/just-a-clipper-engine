@@ -9,10 +9,18 @@ export class ScriptApprovalRequiredError extends Error {
     super("Approve the exact current script before starting narration.");
   }
 }
+/**
+ * @param {{
+ *   projectRoot: string,
+ *   environment?: NodeJS.ProcessEnv,
+ *   launch?: any,
+ *   requestRunner?: any,
+ * }} options
+ */
 export function createExplainerRunner({
   projectRoot,
   environment = process.env,
-  launch,
+  launch = undefined,
   requestRunner = runExplainerRequest,
 }) {
   const activeReviews = new Map();

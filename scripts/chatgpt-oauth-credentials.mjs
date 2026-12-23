@@ -149,9 +149,17 @@ export const resolveChatGptAuthFile = ({
 
 // Serialize login/load/refresh inside this process. Cross-process leasing is PR6.
 let lock = Promise.resolve();
+/**
+ * @template T
+ * @param {() => Promise<T>} operation
+ * @returns {Promise<T>}
+ */
 export const withChatGptCredentialLock = (operation) => {
   const result = lock.then(operation);
-  lock = result.catch(() => {});
+  lock = result.then(
+    () => undefined,
+    () => undefined,
+  );
   return result;
 };
 const containedBy = (path, root) => {
@@ -167,7 +175,7 @@ const regular = (stat) =>
 // Validate every existing ancestor before mkdir; realpath also rejects ancestor
 // aliases. O_NOFOLLOW and inode checks protect the file operations themselves.
 export const verifyCredentialLocation = async ({
-  authFile,
+  authFile = undefined,
   environment = process.env,
   projectRoot = process.cwd(),
   fs = nodeFs,
@@ -360,7 +368,11 @@ export const loadFreshChatGptSession = (options = {}) =>
         }
         const tokens = { ...value.tokens, access_token: refreshed.accessToken };
         for (const key of ["refresh_token", "id_token"]) {
-          if (Object.hasOwn(refreshed.raw, key))
+          if (
+            refreshed.raw &&
+            typeof refreshed.raw === "object" &&
+            Object.hasOwn(refreshed.raw, key)
+          )
             tokens[key] = string(refreshed.raw[key], 16384);
         }
         value = normalizeLoginCredentials(

@@ -19,12 +19,25 @@ import {
 import { requireEventPrincipal } from "./mcp-events.mjs";
 import { resolveStorageConfig } from "../../scripts/storage-config.mjs";
 
+/**
+ * @param {{
+ *   jobStore: any,
+ *   projectRoot: string,
+ *   workerPath: string,
+ *   diagnosticsRoot?: string,
+ *   spawnProcess?: any,
+ *   environment?: NodeJS.ProcessEnv,
+ *   eventsEnabled?: boolean,
+ *   jobStorePath: string,
+ *   isProcessAlive?: (pid: number) => boolean,
+ * }} options
+ */
 export function createLocalRunner({
   jobStore,
   projectRoot,
   workerPath,
   diagnosticsRoot = process.env.AUDIOGRAM_DIAGNOSTICS_ROOT,
-  spawnProcess,
+  spawnProcess = undefined,
   environment = process.env,
   eventsEnabled = false,
   jobStorePath,

@@ -252,11 +252,19 @@ export async function persistFinalResult({
   return { finalized: false, health };
 }
 
+/**
+ * @param {{
+ *   store: any,
+ *   recoveryRoot: string,
+ *   validateResult: any,
+ *   jobId?: string,
+ * }} options
+ */
 export async function recoverPendingFinalizations({
   store,
   recoveryRoot,
   validateResult,
-  jobId,
+  jobId = undefined,
 }) {
   if (typeof validateResult !== "function")
     throw new Error("Recovery requires result verification.");

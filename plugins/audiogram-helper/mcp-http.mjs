@@ -4,9 +4,9 @@ import { toNodeHandler } from "@modelcontextprotocol/node";
 
 // One shared HTTP entry, fresh MCP instances per request. No job store is owned here.
 export function createMcpHttpHandler({
-  makeServer,
-  principalResolver,
-  eventHandler,
+  makeServer = undefined,
+  principalResolver = undefined,
+  eventHandler = undefined,
 } = {}) {
   if (typeof makeServer !== "function")
     throw new TypeError("makeServer is required.");

@@ -137,6 +137,17 @@ export function retryCandidateTranscript(prior, videoId) {
   return prior.transcript;
 }
 
+/**
+ * @param {{
+ *   store: any,
+ *   url: any,
+ *   fetchTranscript: any,
+ *   draft: any,
+ *   jevClient: any,
+ *   reviewId?: string,
+ *   retryFrom?: string,
+ * }} options
+ */
 export async function prepareCandidateReview({
   store,
   url,
@@ -144,7 +155,7 @@ export async function prepareCandidateReview({
   draft,
   jevClient,
   reviewId = randomUUID(),
-  retryFrom,
+  retryFrom = undefined,
 }) {
   const source = parseYouTubeVideoUrl(url);
   let savedTranscript;

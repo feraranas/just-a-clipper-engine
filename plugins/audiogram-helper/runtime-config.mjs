@@ -6,7 +6,7 @@ import { createEventSecrets } from "./mcp-event-secrets.mjs";
 
 export function validateMcpRuntimeConfig(
   environment = process.env,
-  { principalResolver, validateProcessing = true } = {},
+  { principalResolver = undefined, validateProcessing = true } = {},
 ) {
   if (validateProcessing) {
     const selection = resolveSelectionConfig(environment);
