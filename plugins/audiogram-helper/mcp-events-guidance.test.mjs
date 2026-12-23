@@ -84,10 +84,16 @@ for (const enabled of [false, true])
     });
     const tools = (await rpc(server.url, "tools/list")).result.tools;
     assert.deepEqual(tools.map((tool) => tool.name).sort(), [
+      "continue_explainer",
       "create_audiogram",
       "get_audiogram_status",
+      "get_candidate_review",
+      "list_scene_blocks",
       "list_video_templates",
+      "prepare_candidate_review",
       "retry_audiogram",
+      "retry_candidate_review",
+      "select_candidate_review",
     ]);
     for (const [name, args, expectedId] of [
       ["create_audiogram", { url: "https://youtu.be/abcdefghijk" }, jobId],
