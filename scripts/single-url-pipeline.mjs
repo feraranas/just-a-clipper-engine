@@ -29,12 +29,15 @@ import {
   validateYouTubeMetadata,
 } from "./youtube-url-core.mjs";
 
+/**
+ * @param {{ source?: any, code: string, message: string, artifactPaths?: any[], failures?: any[] }} options
+ */
 const failedResult = ({
   source = null,
   code,
   message,
   artifactPaths = [],
-  failures,
+  failures = undefined,
 }) => ({
   contractVersion: 1,
   status: artifactPaths.length > 0 ? "partial" : "failed",
@@ -95,9 +98,19 @@ const listRenderedArtifacts = async ({
   return [...new Set(artifacts)];
 };
 
+/**
+ * @param {{
+ *   url: any,
+ *   templateSelection?: any,
+ *   retryFailedRenders?: boolean,
+ *   projectRoot?: string,
+ *   environment?: NodeJS.ProcessEnv,
+ *   dependencies?: Record<string, any>,
+ * }} options
+ */
 export const runSingleUrlPipeline = async ({
   url,
-  templateSelection,
+  templateSelection = undefined,
   retryFailedRenders = false,
   projectRoot = process.env.AUDIOGRAM_PROJECT_ROOT ?? process.cwd(),
   environment = process.env,

@@ -157,6 +157,10 @@ const executePipeline = async () => {
       server.on("error", reject);
       server.listen(0, "127.0.0.1", () => {
         const address = server.address();
+        if (!address || typeof address === "string") {
+          reject(new Error("Expected TCP server address"));
+          return;
+        }
         const redirectUri = `http://127.0.0.1:${address.port}/oauth2callback`;
         oauth2Client = new google.auth.OAuth2(
           clientId,
@@ -277,6 +281,7 @@ const executePipeline = async () => {
               },
             ),
           projectRoot,
+          artifactRoot: resolveStorageConfig().artifactRoot,
           onArtifactComplete: publishingLedger
             ? ({
                 artifactRelativePath,

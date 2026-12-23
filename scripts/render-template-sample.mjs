@@ -25,8 +25,11 @@ const execute = promisify(execFile);
 const repository = fileURLToPath(new URL("../", import.meta.url));
 const defaultRun = (command, args) =>
   execute(command, args, { cwd: repository, maxBuffer: 8 * 1024 * 1024 });
+/**
+ * @param {{ sampleRoot?: string, selection?: Record<string, any>, run?: typeof defaultRun }} [options]
+ */
 export async function renderTemplateSample({
-  sampleRoot,
+  sampleRoot = undefined,
   selection = {},
   run = defaultRun,
 } = {}) {

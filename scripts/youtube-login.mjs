@@ -18,7 +18,14 @@ export const resolveYoutubeOAuthPaths = (environment = process.env) => ({
   tokenPath: environment.AUDIOGRAM_GOOGLE_TOKEN_PATH ?? defaultTokenPath,
 });
 
-export const runYoutubeLogin = async ({ clientPath, tokenPath, log = console.log } = {}) => {
+/**
+ * @param {{ clientPath?: string, tokenPath?: string, log?: typeof console.log }} [options]
+ */
+export const runYoutubeLogin = async ({
+  clientPath = undefined,
+  tokenPath = undefined,
+  log = console.log,
+} = {}) => {
   const defaults = resolveYoutubeOAuthPaths();
   const paths = {
     clientPath: clientPath ?? defaults.clientPath,
@@ -61,6 +68,10 @@ export const runYoutubeLogin = async ({ clientPath, tokenPath, log = console.log
     server.on("error", rejectLogin);
     server.listen(0, "127.0.0.1", () => {
       const address = server.address();
+      if (!address || typeof address === "string") {
+        rejectLogin(new Error("Expected TCP server address"));
+        return;
+      }
       const redirectUri = `http://127.0.0.1:${address.port}/oauth2callback`;
       oauth2Client = new google.auth.OAuth2(clientId, clientSecret, redirectUri);
       const authorizationUrl = oauth2Client.generateAuthUrl({ access_type: "offline", include_granted_scopes: true, prompt: "consent", scope, state });

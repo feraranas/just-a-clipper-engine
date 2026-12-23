@@ -70,8 +70,12 @@ const hashInputAssets = async (projectRoot, assets) => {
   );
 };
 
+/**
+ * @param {{ clipPackage: any, treatment: any, selection?: any }} input
+ * @param {{ projectRoot?: string, runCommand?: any, artifactRoot?: string }} [options]
+ */
 export const renderTreatmentRun = async (
-  { clipPackage, treatment, selection },
+  { clipPackage, treatment, selection = undefined },
   {
     projectRoot = process.cwd(),
     runCommand = defaultRunCommand,

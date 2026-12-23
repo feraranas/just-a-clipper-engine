@@ -82,12 +82,22 @@ export const migrateArtifactStorage = async ({
           )
           .all()
       : [];
+    /** @type {Array<{ path: string | null, hash?: string | null }>} */
     const candidates = [
       ...queue.map((row) => ({
-        path: row.artifact_relative_path,
-        hash: row.artifact_hash,
+        path:
+          typeof row.artifact_relative_path === "string"
+            ? row.artifact_relative_path
+            : null,
+        hash:
+          typeof row.artifact_hash === "string" ? row.artifact_hash : null,
       })),
-      ...runs.map((row) => ({ path: row.artifact_relative_path })),
+      ...runs.map((row) => ({
+        path:
+          typeof row.artifact_relative_path === "string"
+            ? row.artifact_relative_path
+            : null,
+      })),
     ];
     for (const candidate of candidates) {
       const oldPath = candidate.path;

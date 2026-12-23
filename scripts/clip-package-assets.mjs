@@ -235,9 +235,13 @@ const validateClipPackageIdentity = (clipPackage) => {
   return { ...clipPackage, videoId, packageVersion, transcript };
 };
 
+/**
+ * @param {any} clipPackage
+ * @param {{ projectRoot?: string, stagingId?: string }} [options]
+ */
 export const getClipPackagePaths = (
   clipPackage,
-  { projectRoot = process.cwd(), stagingId } = {},
+  { projectRoot = process.cwd(), stagingId = undefined } = {},
 ) => {
   const validatedPackage = validateClipPackageIdentity(clipPackage);
   const parentDirectory = join(

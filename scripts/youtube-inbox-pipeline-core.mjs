@@ -18,7 +18,6 @@ import {
 } from "./transcript-selector.mjs";
 import { fetchYoutubeTranscript } from "./youtube-transcript-core.mjs";
 import { rankTranscriptPackagesWithJev } from "./jev-transcript-ranking.mjs";
-import { QUESTION_DEFINITIONS } from "./question-analysis-contract.mjs";
 import { emitPipelineEvent, runLoggedStage } from "./pipeline-logger.mjs";
 
 export const syncAndAnalyzeInbox = async ({
@@ -93,6 +92,7 @@ export const syncAndAnalyzeInbox = async ({
         ledger.persistTranscript?.({ videoId: job.videoId, transcript });
         provider ??= createProvider(selectionConfig);
         const prompt = buildTranscriptPrompt(transcript);
+        /** @type {any} */
         let generated;
         packages = await step("selection", async (stageContext) => {
           let input = prompt.input;
@@ -149,13 +149,13 @@ export const syncAndAnalyzeInbox = async ({
               });
             }
           }
+          throw new Error("Clip selection exhausted maximum attempts");
         });
         if (jevClient) {
           packages = await step("jev", () =>
             rankTranscriptPackagesWithJev({
               transcript,
               packages,
-              questions: QUESTION_DEFINITIONS,
               jevClient,
             }),
           );
@@ -166,6 +166,7 @@ export const syncAndAnalyzeInbox = async ({
             videoId: job.videoId,
           });
         }
+        if (!generated) throw new Error("Selection result missing");
         ledger.recordTranscriptSelection({
           jobId: job.id,
           transcript,

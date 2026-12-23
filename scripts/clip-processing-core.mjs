@@ -2,6 +2,22 @@ import { hashArtifact } from "./publishing-completion.mjs";
 import { sanitizeErrorDiagnostic } from "./error-diagnostics.mjs";
 import { runLoggedStage } from "./pipeline-logger.mjs";
 
+/**
+ * @param {{
+ *   ledger: any,
+ *   registry: any,
+ *   treatments: any,
+ *   loadTranscriptForPackage: any,
+ *   acquireAssets: any,
+ *   renderTreatment: any,
+ *   onArtifactComplete?: any,
+ *   projectRoot?: string,
+ *   artifactRoot?: string,
+ *   videoId?: string,
+ *   onEvent?: any,
+ *   retryFailedRenders?: boolean,
+ * }} options
+ */
 export const processClipPackages = async ({
   ledger,
   registry,
@@ -9,11 +25,11 @@ export const processClipPackages = async ({
   loadTranscriptForPackage,
   acquireAssets,
   renderTreatment,
-  onArtifactComplete,
+  onArtifactComplete = undefined,
   projectRoot = process.cwd(),
-  artifactRoot,
-  videoId,
-  onEvent,
+  artifactRoot = undefined,
+  videoId = undefined,
+  onEvent = undefined,
   retryFailedRenders = false,
 }) => {
   if (typeof retryFailedRenders !== "boolean")

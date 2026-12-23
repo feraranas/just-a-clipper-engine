@@ -1,5 +1,6 @@
 import { App } from "@modelcontextprotocol/ext-apps";
 import { renderTemplates } from "./template-view.mjs";
+/** @type {App & { onerror?: (error: Error) => void }} */
 const app = new App(
   { name: "Audiogram template previews", version: "1.0.0" },
   {},
