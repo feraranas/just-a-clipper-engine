@@ -20,6 +20,20 @@ import { fetchYoutubeTranscript } from "./youtube-transcript-core.mjs";
 import { rankTranscriptPackagesWithJev } from "./jev-transcript-ranking.mjs";
 import { emitPipelineEvent, runLoggedStage } from "./pipeline-logger.mjs";
 
+/**
+ * @param {{
+ *   ledger: any,
+ *   playlist: any,
+ *   videos: any,
+ *   selectionConfig: any,
+ *   selectionRecipe: any,
+ *   fetchMetadata?: any,
+ *   fetchTranscript?: any,
+ *   createProvider?: any,
+ *   jevClient?: any,
+ *   onEvent?: any,
+ * }} options
+ */
 export const syncAndAnalyzeInbox = async ({
   ledger,
   playlist,
@@ -29,8 +43,8 @@ export const syncAndAnalyzeInbox = async ({
   fetchMetadata = fetchYtDlpMetadata,
   fetchTranscript = fetchYoutubeTranscript,
   createProvider = createStructuredGenerationProvider,
-  jevClient,
-  onEvent,
+  jevClient = undefined,
+  onEvent = undefined,
 }) => {
   const { packageVersion, selectorId } = selectionConfig;
   const sync = ledger.syncPlaylistVideos({

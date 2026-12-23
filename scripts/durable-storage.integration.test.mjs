@@ -295,3 +295,46 @@ test("interrupted migration reconciles processing references after the producer 
   );
   db.close();
 });
+
+test("conflicting historical queue hashes prevent journal reconciliation from rewriting treatment_runs", async (t) => {
+  const { a, data } = await setup(t);
+  await mkdir(join(a, "out"));
+  await writeFile(join(a, "out/conflict.mp4"), "version-one");
+  const hash1 = await hashArtifact(a, "out/conflict.mp4");
+  const hash2 = `sha256:${"b".repeat(64)}`;
+  const queuePath = join(data, "queue.sqlite");
+  const ledger = createPublishingLedger(queuePath);
+  ledger.enqueueArtifact({
+    artifactRelativePath: "out/conflict.mp4",
+    artifactHash: hash1,
+    accountId: "local-approval",
+    title: "Conflict V1",
+  });
+  ledger.enqueueArtifact({
+    artifactRelativePath: "out/conflict.mp4",
+    artifactHash: hash2,
+    accountId: "local-approval",
+    title: "Conflict V2",
+  });
+  ledger.close();
+
+  const processingPath = join(data, "processing.sqlite");
+  const db = new DatabaseSync(processingPath);
+  db.exec(
+    "CREATE TABLE treatment_runs (id INTEGER PRIMARY KEY,status TEXT,artifact_relative_path TEXT); INSERT INTO treatment_runs VALUES(1,'rendered','out/conflict.mp4');",
+  );
+  const result = await migrateArtifactStorage({
+    sourceRoots: [a],
+    publishingDb: queuePath,
+    processingDb: processingPath,
+    artifactRoot: data,
+    apply: true,
+  });
+  assert.ok(result.unresolved.length >= 2);
+  assert.equal(
+    db.prepare("SELECT artifact_relative_path FROM treatment_runs").get()
+      .artifact_relative_path,
+    "out/conflict.mp4",
+  );
+  db.close();
+});

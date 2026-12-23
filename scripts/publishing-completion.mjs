@@ -5,6 +5,22 @@ import { stat } from "node:fs/promises";
 export const hashArtifact = async (projectRoot, reference, options) =>
   hashFile((await artifactLocation(projectRoot, reference, options)).path);
 
+/**
+ * @param {{
+ *   ledger: any,
+ *   projectRoot: string,
+ *   artifactRoot?: string,
+ *   artifactRelativePath: string,
+ *   artifactHash: string,
+ *   accountId: string,
+ *   sourceVideoId?: string,
+ *   clipPackageId?: number | string,
+ *   treatmentId?: string,
+ *   treatmentVersion?: string,
+ *   title: string,
+ *   caption?: string,
+ * }} options
+ */
 export const enqueueCompletedArtifact = async ({
   ledger,
   projectRoot,
