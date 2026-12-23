@@ -412,6 +412,7 @@ export const createPublishingLedger = (
         return getItem(id);
       });
     },
+    /** @param {string} at @param {{ accountId?: string | null, itemId?: string | null }} [options] */
     claimDueApprovedItem: (at, { accountId = null, itemId = null } = {}) =>
       withImmediateTransaction(() => {
         const row = database
