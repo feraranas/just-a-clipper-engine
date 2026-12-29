@@ -348,3 +348,97 @@ export const extractFilmstrip = async (
   ]);
   return { path: outputPath, sha256, frameCount };
 };
+
+/**
+ * 2-pass FFmpeg EBU R128 broadcast loudness normalization (-14 LUFS / -1.0 dBTP)
+ * with lossless video stream copy (-c:v copy).
+ *
+ * @param {string} inputPath
+ * @param {string} outputPath
+ * @param {{ targetLufs?: number, targetTp?: number, targetLra?: number }} [options]
+ */
+export const normalizeAudioLoudness = async (
+  inputPath,
+  outputPath,
+  { targetLufs = -14, targetTp = -1.0, targetLra = 11 } = {},
+) => {
+  const { stdout: probeOut } = await execFileAsync("ffprobe", [
+    "-v",
+    "error",
+    "-select_streams",
+    "a:0",
+    "-show_entries",
+    "stream=codec_type",
+    "-of",
+    "csv=p=0",
+    inputPath,
+  ]);
+  if (!probeOut.trim()) {
+    throw new Error("Cannot normalize audio: artifact has no audio stream");
+  }
+
+  // Pass 1: measure source loudness profile
+  const { stderr: pass1Stderr } = await execFileAsync(
+    "ffmpeg",
+    [
+      "-hide_banner",
+      "-i",
+      inputPath,
+      "-af",
+      `loudnorm=I=${targetLufs}:TP=${targetTp}:LRA=${targetLra}:print_format=json`,
+      "-f",
+      "null",
+      "-",
+    ],
+    { maxBuffer: 8 * 1024 * 1024 },
+  );
+  const jsonStart = pass1Stderr.lastIndexOf("{");
+  const jsonEnd = pass1Stderr.lastIndexOf("}");
+  if (jsonStart < 0 || jsonEnd <= jsonStart) {
+    throw new Error("Failed to measure loudness statistics in pass 1");
+  }
+  const stats = JSON.parse(pass1Stderr.slice(jsonStart, jsonEnd + 1));
+  const linearPossible = [
+    stats.input_i,
+    stats.input_tp,
+    stats.input_lra,
+    stats.input_thresh,
+    stats.target_offset,
+  ].every((v) => Number.isFinite(Number(v)));
+
+  const filter = linearPossible
+    ? `loudnorm=I=${targetLufs}:TP=${targetTp}:LRA=${targetLra}:measured_I=${stats.input_i}:measured_TP=${stats.input_tp}:measured_LRA=${stats.input_lra}:measured_thresh=${stats.input_thresh}:offset=${stats.target_offset}:linear=true`
+    : `loudnorm=I=${targetLufs}:TP=${targetTp}:LRA=${targetLra}`;
+
+  // Pass 2: lossless video copy + precision loudnorm AAC encode
+  await execFileAsync(
+    "ffmpeg",
+    [
+      "-v",
+      "error",
+      "-y",
+      "-i",
+      inputPath,
+      "-c:v",
+      "copy",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "192k",
+      "-af",
+      filter,
+      "-movflags",
+      "+faststart",
+      outputPath,
+    ],
+    { maxBuffer: 8 * 1024 * 1024 },
+  );
+  return {
+    outputPath,
+    measuredInputLufs: Number.isFinite(Number(stats.input_i))
+      ? Number(stats.input_i)
+      : null,
+    targetLufs,
+    targetTp,
+  };
+};

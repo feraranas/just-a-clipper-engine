@@ -27,6 +27,7 @@ skills/verify-just-a-clipper-engine/scripts/clipctl journey render-explainer-fix
 skills/verify-just-a-clipper-engine/scripts/clipctl journey mcp-helper
 skills/verify-just-a-clipper-engine/scripts/clipctl journey mcp-events
 skills/verify-just-a-clipper-engine/scripts/clipctl journey approval-ui
+skills/verify-just-a-clipper-engine/scripts/clipctl journey studio-ui
 skills/verify-just-a-clipper-engine/scripts/clipctl journey regressions
 skills/verify-just-a-clipper-engine/scripts/clipctl cleanup
 ```

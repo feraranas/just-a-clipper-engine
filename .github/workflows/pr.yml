@@ -35,6 +35,7 @@ jobs:
       - run: npm run verify:feature-docs
       - run: npm run lint
       - run: npm run debug:build
+      - run: npm run studio:build
       - name: Run CI-safe tests
         run: npm run test:ci
       - name: Run Tear concurrency & state-machine models
@@ -47,7 +48,7 @@ jobs:
           else
             npm run test:tear
           fi
-      - name: Run offline verification journeys (MCP helper, MCP events, job debug console, approval UI, regressions)
+      - name: Run offline verification journeys (MCP helper, MCP events, job debug console, approval UI, studio UI, regressions)
         run: |
           export RUN_ID="ci-${{ github.run_id }}-${{ github.run_attempt }}"
           export CLIP_VERIFY_EVIDENCE="/tmp/verify-clipper-evidence-$RUN_ID"
@@ -56,6 +57,7 @@ jobs:
           skills/verify-just-a-clipper-engine/scripts/clipctl journey mcp-events
           skills/verify-just-a-clipper-engine/scripts/clipctl journey job-debug-console
           skills/verify-just-a-clipper-engine/scripts/clipctl journey approval-ui
+          skills/verify-just-a-clipper-engine/scripts/clipctl journey studio-ui
           skills/verify-just-a-clipper-engine/scripts/clipctl journey regressions
           skills/verify-just-a-clipper-engine/scripts/clipctl cleanup
       - name: Upload job debug console evidence
@@ -71,6 +73,13 @@ jobs:
         with:
           name: approval-ui-evidence
           path: /tmp/verify-clipper-evidence-ci-${{ github.run_id }}-${{ github.run_attempt }}/approval-ui
+          if-no-files-found: ignore
+      - name: Upload Clipper Studio UI evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-ui-evidence
+          path: /tmp/verify-clipper-evidence-ci-${{ github.run_id }}-${{ github.run_attempt }}/studio-ui
           if-no-files-found: ignore
       - name: Model-check publishing TLA+ specification with TLC
         run: |

@@ -9,6 +9,7 @@ import {
   analyzeMediaArtifact,
   classifyLoudness,
   extractFilmstrip,
+  normalizeAudioLoudness,
   parseEbur128Summary,
 } from "./media-qa.mjs";
 
@@ -89,4 +90,24 @@ test("analyzeMediaArtifact and extractFilmstrip produce cached QA metrics and JP
   const jpegBytes = await readFile(filmstrip.path);
   assert.equal(jpegBytes[0], 0xff);
   assert.equal(jpegBytes[1], 0xd8);
+
+  // 2-pass EBU R128 loudness normalization brings audio into optimal Reels target (-14 LUFS)
+  const normalizedPath = join(dir, "normalized-9x16.mp4");
+  const normResult = await normalizeAudioLoudness(videoPath, normalizedPath, {
+    targetLufs: -14,
+    targetTp: -1.0,
+  });
+  assert.equal(normResult.targetLufs, -14);
+  const normalizedReport = await analyzeMediaArtifact(normalizedPath, {
+    cacheDir,
+  });
+  assert.equal(normalizedReport.video.width, 540);
+  assert.equal(normalizedReport.video.height, 960);
+  assert.equal(normalizedReport.loudness.status, "optimal");
+  assert.ok(
+    normalizedReport.loudness.integratedLufs !== null &&
+      normalizedReport.loudness.integratedLufs >= -17 &&
+      normalizedReport.loudness.integratedLufs <= -11,
+    `Expected normalized LUFS near -14, got ${normalizedReport.loudness.integratedLufs}`,
+  );
 });

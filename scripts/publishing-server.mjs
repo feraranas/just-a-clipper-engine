@@ -63,6 +63,7 @@ const errorStatus = (error) =>
  *   jobsDbPath?: string,
  *   diagnosticsRoot?: string,
  *   renderSampleImpl?: any,
+ *   normalizeAudioImpl?: any,
  * }} options
  */
 export const createPublishingServer = ({
@@ -79,6 +80,7 @@ export const createPublishingServer = ({
   jobsDbPath = undefined,
   diagnosticsRoot = undefined,
   renderSampleImpl = undefined,
+  normalizeAudioImpl = undefined,
 }) => {
   if (!ledger) throw new Error("ledger is required");
   const diagnostics = debugReader ?? createJobDebugReader({
@@ -104,6 +106,7 @@ export const createPublishingServer = ({
     diagnosticsRoot,
     studioPublicRoot,
     ...(renderSampleImpl ? { renderSampleImpl } : {}),
+    ...(normalizeAudioImpl ? { normalizeAudioImpl } : {}),
   });
   const server = createServer(async (request, response) => {
     try {
