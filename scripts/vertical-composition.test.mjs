@@ -12,3 +12,9 @@ test("AudiogramBasic is configured for Instagram 9:16 output", () => {
 test("vertical composition keeps its existing treatment identity", () => {
   assert.match(rootSource, /id="AudiogramBasic"/);
 });
+
+test("Broadcast Suite compositions are registered in RemotionRoot", () => {
+  for (const id of ["EditorialKinetic", "QuoteCinema", "WaveRibbon"]) {
+    assert.match(rootSource, new RegExp(`id="${id}"`));
+  }
+});

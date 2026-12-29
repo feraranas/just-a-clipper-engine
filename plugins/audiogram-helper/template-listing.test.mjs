@@ -46,21 +46,28 @@ test("Classic resolves through the audiogram catalog; explainer uses its own flo
       });
   }
 });
-test("default listing exposes both designs and their correct workflow", () => {
+test("default listing exposes all audiogram templates and explainer with their workflows", () => {
   const templates = buildTemplateListing().templates;
   assert.deepEqual(
     templates.map((t) => t.templateId),
-    ["classic", "animated-explainer"],
+    [
+      "classic",
+      "editorial-kinetic",
+      "quote-cinema",
+      "wave-ribbon",
+      "animated-explainer",
+    ],
   );
-  assert.equal(templates[1].workflow, "explainer");
-  assert.equal(templates[1].variations[0].preview, undefined);
+  const explainer = templates.at(-1);
+  assert.equal(explainer?.workflow, "explainer");
+  assert.equal(explainer?.variations[0].preview, undefined);
 });
 test("projection discovers an added catalog entry and excludes renderer details", () => {
   const entry = JSON.parse(JSON.stringify(listTemplates()[0]));
   entry.id = "fixture";
   entry.name = "Fixture";
   const result = buildTemplateListing([...listTemplates(), entry]);
-  assert.equal(result.templates[1].templateId, "fixture");
+  assert.equal(result.templates.at(-1)?.templateId, "fixture");
   assert.equal(JSON.stringify(result).includes("compositionId"), false);
   assert.equal(JSON.stringify(result).includes("treatment"), false);
 });

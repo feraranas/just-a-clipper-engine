@@ -86,3 +86,48 @@ test("request fields override environment while omitted fields use configured va
     { code: "INVALID_TEMPLATE_SELECTION" },
   );
 });
+
+test("every broadcast template variation resolves, defaults cleanly, and builds treatment props", () => {
+  const templates = listTemplates();
+  assert.equal(templates.length, 4);
+  const clipPackage = {
+    title: "Broadcast Test Episode",
+    assets: [
+      { role: "audio", relativePath: "public/dialogue.wav" },
+      { role: "captions", relativePath: "public/captions.json" },
+      { role: "thumbnail", relativePath: "public/podcast-cover.jpeg" },
+    ],
+  };
+
+  for (const template of templates) {
+    const byTemplateOnly = resolveTemplateSelection({
+      templateId: template.id,
+    });
+    assert.equal(
+      byTemplateOnly.selection.variationId,
+      template.defaultVariationId,
+    );
+
+    for (const variation of template.variations) {
+      const resolved = resolveTemplateSelection({
+        templateId: template.id,
+        templateVersion: template.version,
+        variationId: variation.id,
+      });
+      const treatment = treatmentRegistry.get(
+        resolved.treatment.id,
+        resolved.treatment.version,
+      );
+      assert.equal(treatment.compositionId, resolved.compositionId);
+      const props = treatment.buildProps(clipPackage);
+      assert.equal(props.title, "Broadcast Test Episode");
+      assert.equal(props.audioFileName, "dialogue.wav");
+      assert.equal(props.captionsFileName, "captions.json");
+      assert.equal(props.coverImageFileName, "podcast-cover.jpeg");
+      if (template.id !== "classic") {
+        assert.equal(props.preset, variation.preset);
+        assert.equal(props.showSafeZone, false);
+      }
+    }
+  }
+});

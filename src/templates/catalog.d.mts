@@ -10,6 +10,12 @@ export type ResolvedTemplateSelection = {
   compositionId: string;
   renderKey: string;
 };
+export type TemplateThemeSwatch = {
+  readonly bg: string;
+  readonly surface: string;
+  readonly accent: string;
+  readonly text: string;
+};
 export type TemplateCatalogEntry = {
   readonly id: string;
   readonly version: string;
@@ -24,6 +30,8 @@ export type TemplateCatalogEntry = {
     readonly description: string;
     readonly treatment: { readonly id: string; readonly version: string };
     readonly compositionId: string;
+    readonly preset: string;
+    readonly theme: TemplateThemeSwatch;
   }[];
 };
 export const classicDefaults: Pick<

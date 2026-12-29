@@ -2,6 +2,8 @@ import React from "react";
 import {
   AbsoluteFill,
   Audio,
+  Easing,
+  interpolate,
   staticFile,
   useCurrentFrame,
   useVideoConfig,
@@ -18,6 +20,52 @@ export type ExplainerProps = {
   words: { text: string; start: number; end: number }[];
   presenterAssets: string;
 };
+const BuiltinPresenterAvatar: React.FC<{
+  cues: { start: number; end: number; value: string }[];
+}> = ({ cues }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const seconds = frame / fps;
+  const activeCue =
+    cues.find((c) => seconds >= c.start && seconds < c.end)?.value ?? "X";
+  const mouthOpen =
+    activeCue === "D"
+      ? 14
+      : activeCue === "C" || activeCue === "E"
+        ? 10
+        : activeCue === "B" || activeCue === "F"
+          ? 7
+          : activeCue === "G" || activeCue === "H"
+            ? 5
+            : 2;
+  const mouthWidth = activeCue === "E" || activeCue === "F" ? 18 : 28;
+  const blink = frame % 110 >= 106 ? 0.15 : 1;
+  return (
+    <svg
+      width="240"
+      height="320"
+      viewBox="0 0 240 320"
+      style={{ display: "block", background: "linear-gradient(180deg,#1d2d47,#121c2e)" }}
+    >
+      <circle cx="120" cy="116" r="56" fill="#2c3e5e" stroke="#90c6ff" strokeWidth="2.5" />
+      <path d="M44 316 C48 232 82 204 120 204 C158 204 192 232 196 316 Z" fill="#23344f" stroke="#536d94" strokeWidth="2" />
+      <ellipse cx="100" cy="108" rx="6" ry={6 * blink} fill="#f7f4e9" />
+      <ellipse cx="140" cy="108" rx="6" ry={6 * blink} fill="#f7f4e9" />
+      <rect
+        x={120 - mouthWidth / 2}
+        y={136 - mouthOpen / 2}
+        width={mouthWidth}
+        height={Math.max(3, mouthOpen)}
+        rx={mouthOpen / 2}
+        fill="#ffcf7b"
+      />
+      <text x="120" y="276" textAnchor="middle" fill="#90c6ff" fontSize="13" fontWeight="700" letterSpacing="2">
+        HOST · LIVE SYNC
+      </text>
+    </svg>
+  );
+};
+
 export const Explainer: React.FC<ExplainerProps> = ({
   title,
   audioSrc,
@@ -55,7 +103,13 @@ export const Explainer: React.FC<ExplainerProps> = ({
         padding: 44,
       }}
     >
-      <Audio src={staticFile(audioSrc)} />
+      <Audio
+        src={
+          audioSrc.startsWith("http") || audioSrc.startsWith("/")
+            ? audioSrc
+            : staticFile(audioSrc)
+        }
+      />
       <div
         style={{
           fontSize: 15,
@@ -100,11 +154,36 @@ export const Explainer: React.FC<ExplainerProps> = ({
         {String(index + 1).padStart(2, "0")} /{" "}
         {String(scenes.length).padStart(2, "0")}
       </div>
-      <SceneBlock
-        scene={scene}
-        frame={frame - Math.floor(scene.start * fps)}
-        frames={Math.ceil((scene.end - scene.start) * fps)}
-      />
+      <div
+        style={{
+          opacity: interpolate(
+            frame - Math.floor(scene.start * fps),
+            [0, 8],
+            [0, 1],
+            {
+              extrapolateLeft: "clamp",
+              extrapolateRight: "clamp",
+              easing: Easing.bezier(0.16, 1, 0.3, 1),
+            },
+          ),
+          translate: interpolate(
+            frame - Math.floor(scene.start * fps),
+            [0, 8],
+            ["0px 14px", "0px 0px"],
+            {
+              extrapolateLeft: "clamp",
+              extrapolateRight: "clamp",
+              easing: Easing.bezier(0.16, 1, 0.3, 1),
+            },
+          ),
+        }}
+      >
+        <SceneBlock
+          scene={scene}
+          frame={frame - Math.floor(scene.start * fps)}
+          frames={Math.ceil((scene.end - scene.start) * fps)}
+        />
+      </div>
       <div
         style={{
           position: "absolute",
@@ -117,7 +196,11 @@ export const Explainer: React.FC<ExplainerProps> = ({
           border: "1px solid #45536b",
         }}
       >
-        <LikenessPresenter cues={mouthCues} assets={presenterAssets} inset />
+        {presenterAssets === "builtin-avatar" ? (
+          <BuiltinPresenterAvatar cues={mouthCues} />
+        ) : (
+          <LikenessPresenter cues={mouthCues} assets={presenterAssets} inset />
+        )}
       </div>
       <div
         style={{
@@ -164,17 +247,23 @@ export const Explainer: React.FC<ExplainerProps> = ({
           lineHeight: 1.35,
         }}
       >
-        {group.map((w, i) => (
-          <span
-            key={i}
-            style={{
-              color:
-                seconds >= w.start && seconds < w.end ? "#ffcf7b" : "#f7f4e9",
-            }}
-          >
-            {w.text}
-          </span>
-        ))}
+        {group.map((w, i) => {
+          const active = seconds >= w.start && seconds < w.end;
+          return (
+            <span
+              key={i}
+              style={{
+                color: active ? "#111b2d" : "#f7f4e9",
+                backgroundColor: active ? "#ffcf7b" : "transparent",
+                padding: active ? "2px 10px" : "2px 3px",
+                borderRadius: 10,
+                fontWeight: active ? 800 : 600,
+              }}
+            >
+              {w.text}
+            </span>
+          );
+        })}
       </div>
     </AbsoluteFill>
   );

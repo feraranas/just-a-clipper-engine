@@ -1,11 +1,21 @@
 import { z } from "zod";
+export type SceneKind =
+  | "comparison"
+  | "process"
+  | "branch"
+  | "metric"
+  | "timeline"
+  | "quote"
+  | "bars"
+  | "checklist";
 export type Scene = {
   segmentId: string;
-  kind: "comparison" | "process" | "branch";
+  kind: SceneKind;
   version: 1;
   title: string;
   items: string[];
 };
+export const SCENE_KINDS: readonly SceneKind[];
 export const sceneSchema: z.ZodType<Scene>;
 export const scenePlanSchema: z.ZodType<{ scenes: Scene[] }>;
 export function validateScenePlan(
@@ -13,7 +23,7 @@ export function validateScenePlan(
   script: { segments: { id: string; text: string }[] },
 ): { scenes: Scene[] };
 export function listSceneBlocks(): {
-  id: string;
+  id: SceneKind;
   version: number;
   purpose: string;
   minItems: number;

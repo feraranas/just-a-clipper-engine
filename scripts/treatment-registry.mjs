@@ -1,4 +1,4 @@
-import { classicDefaults } from "../src/templates/catalog.mjs";
+import { classicDefaults, listTemplates } from "../src/templates/catalog.mjs";
 import { safePathPart } from "./path-components.mjs";
 
 const treatmentKey = (id, version) => `${id}@${version}`;
@@ -113,6 +113,48 @@ export const createTreatmentRegistry = (treatments) => {
   });
 };
 
+const createBroadcastTreatment = ({ id, version, compositionId, preset, subtitle }) => {
+  const definition = Object.freeze({
+    id,
+    version,
+    compositionId,
+    requiredAssetRoles: Object.freeze(["audio", "captions", "thumbnail"]),
+    output: Object.freeze({ extension: "mp4", codec: "h264" }),
+    buildProps: (clipPackage) => {
+      assertRequiredAssets(definition, clipPackage);
+      const assets = assetPathsByRole(clipPackage);
+      return {
+        title: clipPackage.title,
+        subtitle,
+        audioFileName: toPublicFileName(assets.get("audio")),
+        captionsFileName: toPublicFileName(assets.get("captions")),
+        coverImageFileName: toPublicFileName(assets.get("thumbnail")),
+        captions: null,
+        preset,
+        showSafeZone: false,
+      };
+    },
+  });
+  return definition;
+};
+
+export const broadcastTreatments = Object.freeze(
+  listTemplates()
+    .filter((template) => template.id !== "classic")
+    .flatMap((template) =>
+      template.variations.map((variation) =>
+        createBroadcastTreatment({
+          id: variation.treatment.id,
+          version: variation.treatment.version,
+          compositionId: variation.compositionId,
+          preset: variation.preset,
+          subtitle: template.label.toUpperCase(),
+        }),
+      ),
+    ),
+);
+
 export const treatmentRegistry = createTreatmentRegistry([
   audiogramBasicTreatment,
+  ...broadcastTreatments,
 ]);
