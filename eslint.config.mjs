@@ -49,6 +49,8 @@ export default [
       "public/generated/**",
       "public/job-debug/app.js",
       "public/job-debug/app.css",
+      "public/studio/app.js",
+      "public/studio/app.css",
       ".local/**",
       ".agents/**",
       ".claude/**",
@@ -113,6 +115,12 @@ export default [
           ],
         },
       ],
+    },
+  },
+  {
+    files: ["src/studio/**/*.{ts,tsx}"],
+    rules: {
+      "@remotion/warn-native-media-tag": "off",
     },
   },
   {
