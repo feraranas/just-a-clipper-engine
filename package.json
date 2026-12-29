@@ -52,6 +52,7 @@
     "debug:capture-fixture": "node scripts/capture-regression-fixture.mjs",
     "debug:triage": "node scripts/triage-regression.mjs",
     "debug:serve": "npm run debug:build && node --env-file-if-exists=.env scripts/publishing-server.mjs",
+    "studio:demo": "node scripts/studio-demo-seed.mjs --serve",
     "dev": "remotion studio",
     "build": "remotion bundle",
     "upgrade": "remotion upgrade",
