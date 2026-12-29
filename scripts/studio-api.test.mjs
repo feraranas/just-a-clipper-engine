@@ -272,7 +272,36 @@ test("Studio API serves demo workspace, QA, Range streaming, candidate selection
   );
   assert.equal(tooManyMatrix.status, 400);
 
-  // 7. Capture regression fixture from seeded failed diagnostic job
+  // 7. Broadcast loudness normalization preserves original item and enqueues fresh queued master
+  const originalBeforeNorm = ledger.getPublishingItem(firstId);
+  assert.ok(originalBeforeNorm);
+  const normLaunch = await httpRequest(
+    baseUrl,
+    "POST",
+    `/api/studio/items/${firstId}/normalize-audio`,
+    { body: {} },
+  );
+  assert.equal(normLaunch.status, 202);
+  const doneNorm = await waitForJobDone(baseUrl, normLaunch.json.job.jobId);
+  assert.equal(doneNorm.status, "completed");
+  assert.equal(doneNorm.itemIds.length, 1);
+  const normalizedItem = ledger.getPublishingItem(doneNorm.itemIds[0]);
+  assert.ok(normalizedItem);
+  assert.equal(normalizedItem.state, "queued");
+  assert.notEqual(normalizedItem.artifactHash, originalBeforeNorm.artifactHash);
+  assert.equal(
+    ledger.getPublishingItem(firstId)?.artifactHash,
+    originalBeforeNorm.artifactHash,
+  );
+  const normQa = await httpRequest(
+    baseUrl,
+    "GET",
+    `/api/studio/items/${normalizedItem.id}/qa`,
+  );
+  assert.equal(normQa.status, 200);
+  assert.equal(normQa.json.qa.loudness.status, "optimal");
+
+  // 8. Capture regression fixture from seeded failed diagnostic job
   assert.ok(seeded.sampleJobId);
   const captured = await httpRequest(
     baseUrl,

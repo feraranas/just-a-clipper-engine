@@ -172,7 +172,7 @@ export type ExplainerStoryboard = {
 
 export type StudioJob = {
   jobId: string;
-  kind: "render-sample" | "rerender" | "render-matrix";
+  kind: "render-sample" | "rerender" | "render-matrix" | "normalize-audio";
   status: "running" | "completed" | "failed";
   stage: string;
   message: string;
@@ -271,6 +271,11 @@ export const studioApi = {
     requestJson<{ job: StudioJob }>(
       `/api/studio/items/${encodeURIComponent(id)}/rerender`,
       { method: "POST", body },
+    ),
+  normalizeAudio: (id: string) =>
+    requestJson<{ job: StudioJob }>(
+      `/api/studio/items/${encodeURIComponent(id)}/normalize-audio`,
+      { method: "POST", body: {} },
     ),
   getTemplates: () =>
     requestJson<{

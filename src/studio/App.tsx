@@ -236,8 +236,11 @@ export const App: React.FC = () => {
               fontFamily: "var(--font-mono)",
               fontSize: 10.5,
               color: "var(--text-muted)",
+              lineHeight: 1.5,
             }}
           >
+            KEYS: <code>G</code> SAFE-ZONE · <code>J/K</code> CYCLE
+            <br />
             100% LOCAL · ZERO CLOUD LOCK-IN
           </div>
         </div>

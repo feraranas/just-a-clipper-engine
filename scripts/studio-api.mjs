@@ -22,6 +22,7 @@ import {
   IG_REELS_SAFE_ZONE_SPEC,
   analyzeMediaArtifact,
   extractFilmstrip,
+  normalizeAudioLoudness,
 } from "./media-qa.mjs";
 import { resolveStorageConfig } from "./storage-config.mjs";
 import { treatmentRegistry } from "./treatment-registry.mjs";
@@ -198,6 +199,46 @@ const defaultRenderSample = async ({
 
 /**
  * @param {{
+ *   projectRoot: string,
+ *   artifactRoot: string,
+ *   sourcePath: string,
+ *   item: any,
+ * }} params
+ */
+const defaultNormalizeAudio = async ({
+  projectRoot,
+  artifactRoot,
+  sourcePath,
+  item,
+}) => {
+  const tmpDir = join(artifactRoot, ".studio-tmp");
+  await mkdir(tmpDir, { recursive: true, mode: 0o700 });
+  const rawOutputPath = join(
+    tmpDir,
+    `norm-${Date.now()}-${randomUUID().slice(0, 8)}.mp4`,
+  );
+  await normalizeAudioLoudness(sourcePath, rawOutputPath, {
+    targetLufs: -14,
+    targetTp: -1.0,
+    targetLra: 11,
+  });
+  const artifactHash = await hashArtifactFile(rawOutputPath);
+  const artifactRelativePath = await storeArtifact({
+    projectRoot,
+    videoPath: rawOutputPath,
+    artifactRoot,
+    expectedHash: artifactHash,
+  });
+  return {
+    artifactRelativePath,
+    artifactHash,
+    treatmentId: item.treatmentId ?? "audiogram-basic",
+    treatmentVersion: item.treatmentVersion ?? "1",
+  };
+};
+
+/**
+ * @param {{
  *   projectRoot?: string,
  *   dataRoot?: string,
  *   artifactRoot?: string,
@@ -207,6 +248,7 @@ const defaultRenderSample = async ({
  *   diagnosticsRoot?: string,
  *   studioPublicRoot?: string,
  *   renderSampleImpl?: typeof defaultRenderSample,
+ *   normalizeAudioImpl?: typeof defaultNormalizeAudio,
  * }} options
  */
 export const createStudioHandler = ({
@@ -219,6 +261,7 @@ export const createStudioHandler = ({
   diagnosticsRoot = undefined,
   studioPublicRoot = join(projectRoot, "public/studio"),
   renderSampleImpl = defaultRenderSample,
+  normalizeAudioImpl = defaultNormalizeAudio,
 }) => {
   const effectiveDataRoot = dataRoot ?? artifactRoot;
   const effectiveCandidateDb =
@@ -793,6 +836,89 @@ export const createStudioHandler = ({
         durationSeconds,
         sourceItemId: item.id,
       });
+      json(response, 202, { job });
+      return true;
+    }
+
+    // One-click 2-pass broadcast audio normalization (-14 LUFS, lossless -c:v copy)
+    if (
+      request.method === "POST" &&
+      parts.length === 5 &&
+      parts[2] === "items" &&
+      parts[4] === "normalize-audio"
+    ) {
+      const itemId = parts[3];
+      const item = ledger.getPublishingItem(itemId);
+      if (!item) {
+        json(response, 404, { error: "Item not found" });
+        return true;
+      }
+      const { path: sourcePath } = await artifactLocation(
+        projectRoot,
+        item.artifactRelativePath,
+        { artifactRoot },
+      );
+      const normalizedTitle = item.title.includes("-14 LUFS")
+        ? item.title
+        : `${item.title} (-14 LUFS Master)`;
+      const job = {
+        jobId: randomUUID(),
+        kind: "normalize-audio",
+        status: "running",
+        stage: "normalizing",
+        message: `Running 2-pass EBU R128 loudness normalization (-14 LUFS) for ${item.title}…`,
+        title: normalizedTitle,
+        sourceItemId: item.id,
+        selections: [],
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        completedCount: 0,
+        totalCount: 1,
+        itemIds: /** @type {string[]} */ ([]),
+        error: /** @type {string | null} */ (null),
+      };
+      studioJobs.unshift(job);
+      if (studioJobs.length > 40) studioJobs.length = 40;
+      broadcast("job.updated", { job });
+
+      void (async () => {
+        try {
+          const normalized = await normalizeAudioImpl({
+            projectRoot,
+            artifactRoot,
+            sourcePath,
+            item,
+          });
+          const enqueued = ledger.enqueueArtifact({
+            artifactRelativePath: normalized.artifactRelativePath,
+            artifactHash: normalized.artifactHash,
+            treatmentId: normalized.treatmentId,
+            treatmentVersion: normalized.treatmentVersion,
+            title: normalizedTitle,
+            caption: item.caption ?? "",
+            accountId: item.accountId ?? "studio-local",
+          });
+          if (enqueued?.id) job.itemIds.push(enqueued.id);
+          job.completedCount = 1;
+          job.status = "completed";
+          job.stage = "completed";
+          job.message = `Normalized audio to -14 LUFS and enqueued for approval (original untouched).`;
+          job.updatedAt = new Date().toISOString();
+          broadcast("queue.updated", { itemId: enqueued?.id ?? null });
+          broadcast("job.updated", { job });
+        } catch (error) {
+          job.status = "failed";
+          job.stage = "failed";
+          job.error =
+            error instanceof Error
+              ? error.message
+              : "Audio normalization failed";
+          job.message = job.error;
+          job.updatedAt = new Date().toISOString();
+          broadcast("job.updated", { job });
+        }
+      })();
+
       json(response, 202, { job });
       return true;
     }

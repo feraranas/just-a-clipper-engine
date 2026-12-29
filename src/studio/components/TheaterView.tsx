@@ -214,6 +214,25 @@ export const TheaterView: React.FC<Props> = ({
     }
   };
 
+  const handleNormalizeAudio = async () => {
+    if (!activeItem) return;
+    setBusy(true);
+    try {
+      await studioApi.normalizeAudio(activeItem.id);
+      onToast(
+        "Normalizing audio to -14 LUFS (2-pass EBU R128, lossless video copy)…",
+        "success",
+      );
+    } catch (error) {
+      onToast(
+        error instanceof Error ? error.message : "Audio normalization failed",
+        "error",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleFilmstripClick = (event: React.MouseEvent<HTMLDivElement>) => {
     const video = videoRef.current;
     if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
@@ -514,6 +533,51 @@ export const TheaterView: React.FC<Props> = ({
                           {qa.durationSeconds}s · {(qa.sizeBytes / 1024).toFixed(0)} KB
                         </div>
                       </div>
+                    </div>
+
+                    <div
+                      data-testid="safezone-regions-row"
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 8,
+                        marginTop: 10,
+                        paddingTop: 10,
+                        borderTop: "1px solid var(--border-subtle)",
+                      }}
+                    >
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        {(
+                          [
+                            ["Top", qa.safeZone.regions.top],
+                            ["Right Rail", qa.safeZone.regions.right],
+                            ["Bottom", qa.safeZone.regions.bottom],
+                          ] as const
+                        ).map(([regionLabel, region]) => (
+                          <span
+                            key={regionLabel}
+                            className={`status-pill status-${region.status}`}
+                            style={{ fontSize: 10 }}
+                          >
+                            {regionLabel}: {region.status} ({region.edgeDensity}%)
+                          </span>
+                        ))}
+                      </div>
+                      {["too_quiet", "too_loud", "clipping_risk"].includes(
+                        qa.loudness.status,
+                      ) && (
+                        <button
+                          type="button"
+                          className="btn btn-cyan btn-sm"
+                          data-testid="normalize-audio-btn"
+                          disabled={busy}
+                          onClick={() => void handleNormalizeAudio()}
+                        >
+                          Normalize Audio → -14 LUFS
+                        </button>
+                      )}
                     </div>
                   </>
                 ) : (

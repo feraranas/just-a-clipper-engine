@@ -192,11 +192,13 @@ try {
     mobile: false,
   });
 
-  // 1. Reels Theater + Broadcast QA + Safe-Zone HUD
+  // 1. Reels Theater + Broadcast QA + Safe-Zone HUD + -14 LUFS Normalize Button
   await command("Page.navigate", { url: `${base}/studio` });
   await waitFor(`document.querySelectorAll('[data-testid^="queue-card-"]').length === 5`);
   await waitFor(`document.querySelector('[data-testid="sse-status-pill"]')?.textContent?.includes('LIVE SSE')`);
   await waitFor(`document.querySelector('[data-testid="broadcast-qa-panel"]')?.textContent?.includes('LUFS')`);
+  await waitFor(`Boolean(document.querySelector('[data-testid="safezone-regions-row"]'))`);
+  await waitFor(`Boolean(document.querySelector('[data-testid="normalize-audio-btn"]'))`);
   await evaluate(`document.querySelector('[data-testid="toggle-safezone-btn"]')?.click()`);
   await waitFor(`Boolean(document.querySelector('[data-testid="theater-safezone-hud"]'))`);
   await new Promise((r) => setTimeout(r, 350));
@@ -270,6 +272,7 @@ try {
   console.log(JSON.stringify(summary));
 } finally {
   try {
+    await command("Browser.close").catch(() => undefined);
     socket?.close();
   } catch {
     /* ignore */
@@ -282,5 +285,10 @@ try {
   }
   server.close();
   ledger.close();
-  await rm(dataRoot, { recursive: true, force: true });
+  await rm(dataRoot, {
+    recursive: true,
+    force: true,
+    maxRetries: 5,
+    retryDelay: 150,
+  }).catch(() => undefined);
 }
