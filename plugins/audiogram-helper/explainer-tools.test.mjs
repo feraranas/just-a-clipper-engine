@@ -45,7 +45,7 @@ test("actual MCP discovery exposes scene blocks and forwards exact approval iden
       name: "list_scene_blocks",
       arguments: {},
     });
-    assert.equal(JSON.parse(blocks.content[0].text).length, 3);
+    assert.equal(JSON.parse(blocks.content[0].text).length, 8);
     const args = {
       reviewId: "51f94a9c-c63e-4d11-8a73-03a3bfe7afdc",
       action: "approve_script",
