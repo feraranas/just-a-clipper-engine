@@ -1,14 +1,14 @@
 import { artifactLocation } from "./artifact-store.mjs";
 import { resolveStorageConfig } from "./storage-config.mjs";
 import { createServer } from "node:http";
-import { createReadStream } from "node:fs";
-import { readFile, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
 
 import { readPipelineEvents } from "./pipeline-logger.mjs";
 import { resolvePipelineLogPath } from "./publishing-config.mjs";
 import { createJobDebugReader } from "./job-debug-store.mjs";
 import { handleJobDebug } from "./job-debug-http.mjs";
+import { createStudioHandler, streamFileWithRange } from "./studio-api.mjs";
 
 const json = (response, status, payload) => {
   const body = JSON.stringify(payload);
@@ -51,41 +51,67 @@ const errorStatus = (error) =>
 /**
  * @param {{
  *   projectRoot?: string,
+ *   dataRoot?: string,
  *   ledger: any,
  *   publicRoot?: string,
  *   pipelineLogPath?: string,
  *   artifactRoot?: string,
  *   debugReader?: any,
  *   debugPublicRoot?: string,
+ *   studioPublicRoot?: string,
+ *   candidateDbPath?: string,
+ *   jobsDbPath?: string,
+ *   diagnosticsRoot?: string,
+ *   renderSampleImpl?: any,
  * }} options
  */
 export const createPublishingServer = ({
   projectRoot = process.cwd(),
+  dataRoot = undefined,
   ledger,
   publicRoot = join(projectRoot, "public/publishing"),
   pipelineLogPath = resolvePipelineLogPath(process.env),
   artifactRoot = resolveStorageConfig().artifactRoot,
   debugReader = undefined,
   debugPublicRoot = join(projectRoot, "public/job-debug"),
+  studioPublicRoot = join(projectRoot, "public/studio"),
+  candidateDbPath = undefined,
+  jobsDbPath = undefined,
+  diagnosticsRoot = undefined,
+  renderSampleImpl = undefined,
 }) => {
   if (!ledger) throw new Error("ledger is required");
   const diagnostics = debugReader ?? createJobDebugReader({
     jobsDbPath:
+      jobsDbPath ??
       process.env.AUDIOGRAM_DEBUG_JOBS_DB_PATH ??
       process.env.AUDIOGRAM_JOB_STORE ??
       join(projectRoot, ".local/audiogram-helper-jobs.sqlite"),
     diagnosticsRoot:
+      diagnosticsRoot ??
       process.env.AUDIOGRAM_DEBUG_DIAGNOSTICS_ROOT ??
       process.env.AUDIOGRAM_DIAGNOSTICS_ROOT ??
       join(projectRoot, ".local/audiogram-helper/runs"),
     sourceLabel: process.env.AUDIOGRAM_DEBUG_SOURCE_LABEL ?? "Local jobs",
   });
-  return createServer(async (request, response) => {
+  const studio = createStudioHandler({
+    projectRoot,
+    dataRoot,
+    artifactRoot,
+    ledger,
+    candidateDbPath,
+    jobsDbPath,
+    diagnosticsRoot,
+    studioPublicRoot,
+    ...(renderSampleImpl ? { renderSampleImpl } : {}),
+  });
+  const server = createServer(async (request, response) => {
     try {
       if (await handleJobDebug(request, response, {
         reader: diagnostics,
         publicRoot: debugPublicRoot,
       })) return;
+      if (await studio.handle(request, response)) return;
       const url = new URL(request.url ?? "/", "http://localhost");
       const parts = url.pathname.split("/").filter(Boolean);
       if (request.method === "GET" && url.pathname === "/api/items")
@@ -121,12 +147,8 @@ export const createPublishingServer = ({
             item.artifactRelativePath,
             { artifactRoot },
           );
-          const info = await stat(path);
-          response.writeHead(200, {
-            "content-type": "video/mp4",
-            "content-length": info.size,
-          });
-          return createReadStream(path).pipe(response);
+          await streamFileWithRange(request, response, path, "video/mp4");
+          return;
         }
         if (request.method === "POST") {
           const body = await readJson(request);
@@ -171,6 +193,8 @@ export const createPublishingServer = ({
       );
     }
   });
+  server.on("close", () => studio.close());
+  return server;
 };
 
 if (
