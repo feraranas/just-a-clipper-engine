@@ -10,6 +10,7 @@ import {
   type StudioBrandKit,
   type StudioJob,
   type StudioOverview,
+  type StudioPreflightReport,
   type StudioProject,
   type TemplateInfo,
 } from "./api";
@@ -21,12 +22,14 @@ import { EditorView } from "./components/EditorView";
 import { ExplainerView } from "./components/ExplainerView";
 import { JobsView } from "./components/JobsView";
 import { PlaygroundView } from "./components/PlaygroundView";
+import { SchedulePreflightView } from "./components/SchedulePreflightView";
 import { TheaterView } from "./components/TheaterView";
 
 type TabId =
   | "create"
   | "editor"
   | "theater"
+  | "calendar"
   | "playground"
   | "brand-kits"
   | "compare"
@@ -52,6 +55,9 @@ export const App: React.FC = () => {
   const [debugJobs, setDebugJobs] = useState<DebugJobSummary[]>([]);
   const [projects, setProjects] = useState<StudioProject[]>([]);
   const [brandKits, setBrandKits] = useState<StudioBrandKit[]>([]);
+  const [preflight, setPreflight] = useState<StudioPreflightReport | null>(
+    null,
+  );
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
     null,
   );
@@ -132,9 +138,15 @@ export const App: React.FC = () => {
     }
   }, []);
 
+  const refreshPreflight = useCallback(async () => {
+    const report = await studioApi.getPreflight().catch(() => null);
+    if (report) setPreflight(report);
+  }, []);
+
   useEffect(() => {
     void refreshAll();
-  }, [refreshAll]);
+    void refreshPreflight();
+  }, [refreshAll, refreshPreflight]);
 
   // Subscribe to live Server-Sent Events for render job & queue updates
   useEffect(() => {
@@ -180,6 +192,13 @@ export const App: React.FC = () => {
     { id: "create", label: "Create Studio", badge: projects.length },
     { id: "editor", label: "Waveform & Captions" },
     { id: "theater", label: "Reels Theater", badge: items.length },
+    {
+      id: "calendar",
+      label: "Calendar & Preflight",
+      badge: preflight
+        ? `${preflight.summary.ready}/${preflight.summary.total}`
+        : undefined,
+    },
     {
       id: "playground",
       label: "Template Playground",
@@ -327,6 +346,19 @@ export const App: React.FC = () => {
             showSafeZone={showSafeZone}
             onToggleSafeZone={() => setShowSafeZone((v) => !v)}
             onRefresh={refreshAll}
+            onToast={pushToast}
+          />
+        )}
+        {tab === "calendar" && (
+          <SchedulePreflightView
+            items={items}
+            preflight={preflight}
+            onRefresh={refreshAll}
+            onRefreshPreflight={refreshPreflight}
+            onOpenItem={(itemId) => {
+              setSelectedItemId(itemId);
+              setTab("theater");
+            }}
             onToast={pushToast}
           />
         )}
