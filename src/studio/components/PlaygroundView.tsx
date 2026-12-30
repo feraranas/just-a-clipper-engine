@@ -11,6 +11,10 @@ import { studioApi, type TemplateInfo } from "../api";
 type Props = {
   templates: TemplateInfo[];
   sampleCaptions: Caption[];
+  initialTitle?: string;
+  initialSubtitle?: string;
+  audioUrl?: string;
+  coverUrl?: string;
   onToast: (message: string, kind?: "success" | "error") => void;
   onJobStarted: () => void;
 };
@@ -18,13 +22,19 @@ type Props = {
 export const PlaygroundView: React.FC<Props> = ({
   templates,
   sampleCaptions,
+  initialTitle,
+  initialSubtitle,
+  audioUrl,
+  coverUrl,
   onToast,
   onJobStarted,
 }) => {
   const [templateId, setTemplateId] = useState("editorial-kinetic");
   const [variationId, setVariationId] = useState("obsidian-gold");
-  const [title, setTitle] = useState("Ep 550 - Supper Club × Remotion React");
-  const [subtitle, setSubtitle] = useState("CLIPPER STUDIO");
+  const [title, setTitle] = useState(
+    initialTitle ?? "Ep 550 - Supper Club × Remotion React",
+  );
+  const [subtitle, setSubtitle] = useState(initialSubtitle ?? "CLIPPER STUDIO");
   const [showSafeZone, setShowSafeZone] = useState(true);
   const [durationSeconds, setDurationSeconds] = useState(4);
   const [matrixChoices, setMatrixChoices] = useState<string[]>([
@@ -67,9 +77,9 @@ export const PlaygroundView: React.FC<Props> = ({
     return {
       title,
       subtitle,
-      audioFileName: "/api/studio/sample-assets/dialogue.wav",
+      audioFileName: audioUrl ?? "/api/studio/sample-assets/dialogue.wav",
       captionsFileName: "captions.json",
-      coverImageFileName: "/api/studio/sample-assets/podcast-cover.jpeg",
+      coverImageFileName: coverUrl ?? "/api/studio/sample-assets/podcast-cover.jpeg",
       captions: sampleCaptions,
       preset: selectedVariation?.preset ?? "obsidian-gold",
       showSafeZone,
@@ -79,6 +89,8 @@ export const PlaygroundView: React.FC<Props> = ({
     selectedVariation?.preset,
     title,
     subtitle,
+    audioUrl,
+    coverUrl,
     sampleCaptions,
     showSafeZone,
   ]);

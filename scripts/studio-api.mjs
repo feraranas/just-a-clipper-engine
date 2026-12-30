@@ -1,7 +1,7 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 
@@ -25,7 +25,17 @@ import {
   normalizeAudioLoudness,
 } from "./media-qa.mjs";
 import { resolveStorageConfig } from "./storage-config.mjs";
+import {
+  MAX_UPLOAD_BYTES,
+  buildTimedCaptions,
+  computeWaveformPeaks,
+  createStudioProjectStore,
+  ingestLocalMedia,
+  renderStudioProject,
+  validateUploadFilename,
+} from "./studio-projects.mjs";
 import { treatmentRegistry } from "./treatment-registry.mjs";
+import { parseYouTubeVideoUrl } from "./youtube-url-core.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -45,9 +55,20 @@ const json = (response, status, payload) => {
   response.end(body);
 };
 
-const readJson = async (request) => {
-  let body = "";
-  for await (const chunk of request) body += chunk;
+const readJson = async (request, maxBytes = 2 * 1024 * 1024) => {
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of request) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.length;
+    if (total > maxBytes) {
+      throw Object.assign(new Error("Request payload exceeds size limit"), {
+        statusCode: 413,
+      });
+    }
+    chunks.push(buf);
+  }
+  const body = Buffer.concat(chunks).toString("utf8");
   return body ? JSON.parse(body) : {};
 };
 
@@ -238,17 +259,121 @@ const defaultNormalizeAudio = async ({
 };
 
 /**
+ * Default local subprocess launcher for YouTube URL intake (audiogram-url.mjs or candidate-review-run.mjs).
+ * @param {{
+ *   projectRoot: string,
+ *   dataRoot: string,
+ *   sourceUrl: string,
+ *   mode: "direct-render" | "candidate-review",
+ *   selector: "transcript-llm" | "youtube-heatmap",
+ *   selection: { templateId: string, templateVersion: string, variationId: string },
+ *   onProgress?: (stage: string, detail: string) => void,
+ * }} params
+ */
+const defaultRunYouTubeJob = async ({
+  projectRoot,
+  dataRoot,
+  sourceUrl,
+  mode,
+  selector,
+  selection,
+  onProgress,
+}) => {
+  const scriptPath =
+    mode === "candidate-review"
+      ? join(projectRoot, "scripts", "candidate-review-run.mjs")
+      : join(projectRoot, "scripts", "audiogram-url.mjs");
+  const cliArgs =
+    mode === "candidate-review"
+      ? [scriptPath, "--url", sourceUrl, "--db", join(dataRoot, "candidate-reviews.sqlite")]
+      : [
+          scriptPath,
+          "--url",
+          sourceUrl,
+          "--template",
+          selection.templateId,
+          "--template-version",
+          selection.templateVersion,
+          "--variation",
+          selection.variationId,
+        ];
+  onProgress?.(
+    "running",
+    mode === "candidate-review"
+      ? "Running transcript & Jev candidate review…"
+      : `Running YouTube URL pipeline (${selection.templateId}/${selection.variationId})…`,
+  );
+  return new Promise((resolveRun, rejectRun) => {
+    const child = spawn(process.execPath, cliArgs, {
+      cwd: projectRoot,
+      env: {
+        ...process.env,
+        AUDIOGRAM_DATA_ROOT: dataRoot,
+        AUDIOGRAM_ARTIFACT_ROOT: dataRoot,
+        AUDIOGRAM_CLIP_SELECTOR: selector,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk.toString("utf8").slice(0, 64 * 1024);
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk.toString("utf8").slice(0, 16 * 1024);
+    });
+    child.on("error", rejectRun);
+    child.on("close", (code) => {
+      if (code !== 0) {
+        rejectRun(
+          new Error(
+            stderr.trim().split("\n").at(-1) ||
+              `YouTube pipeline exited with code ${code}`,
+          ),
+        );
+        return;
+      }
+      let parsed = null;
+      try {
+        parsed = JSON.parse(stdout.trim());
+      } catch {
+        parsed = null;
+      }
+      if (parsed && parsed.status === "failed") {
+        rejectRun(
+          new Error(
+            parsed.error?.message || "YouTube pipeline reported failure",
+          ),
+        );
+        return;
+      }
+      resolveRun({
+        mode,
+        summary: parsed,
+        message:
+          mode === "candidate-review"
+            ? "Candidate review completed and ready in Candidate Workbench."
+            : "YouTube pipeline completed; check Reels Theater for new items.",
+      });
+    });
+  });
+};
+
+/**
  * @param {{
  *   projectRoot?: string,
  *   dataRoot?: string,
  *   artifactRoot?: string,
  *   ledger: any,
  *   candidateDbPath?: string,
+ *   projectsDbPath?: string,
  *   jobsDbPath?: string,
  *   diagnosticsRoot?: string,
  *   studioPublicRoot?: string,
  *   renderSampleImpl?: typeof defaultRenderSample,
+ *   renderProjectImpl?: typeof renderStudioProject,
  *   normalizeAudioImpl?: typeof defaultNormalizeAudio,
+ *   runYouTubeJobImpl?: typeof defaultRunYouTubeJob,
  * }} options
  */
 export const createStudioHandler = ({
@@ -257,17 +382,22 @@ export const createStudioHandler = ({
   artifactRoot = resolveStorageConfig().artifactRoot,
   ledger,
   candidateDbPath = undefined,
+  projectsDbPath = undefined,
   jobsDbPath = undefined,
   diagnosticsRoot = undefined,
   studioPublicRoot = join(projectRoot, "public/studio"),
   renderSampleImpl = defaultRenderSample,
+  renderProjectImpl = renderStudioProject,
   normalizeAudioImpl = defaultNormalizeAudio,
+  runYouTubeJobImpl = undefined,
 }) => {
   const effectiveDataRoot = dataRoot ?? artifactRoot;
   const effectiveCandidateDb =
     candidateDbPath ??
     process.env.AUDIOGRAM_CANDIDATE_DB ??
     join(effectiveDataRoot, "candidate-reviews.sqlite");
+  const effectiveProjectsDb =
+    projectsDbPath ?? join(effectiveDataRoot, "studio-projects.sqlite");
   const effectiveJobsDb =
     jobsDbPath ??
     process.env.AUDIOGRAM_DEBUG_JOBS_DB_PATH ??
@@ -295,6 +425,38 @@ export const createStudioHandler = ({
       }
     }
   };
+
+  const withProjectStore = (fn) => {
+    const store = createStudioProjectStore(effectiveProjectsDb);
+    try {
+      return fn(store);
+    } finally {
+      store.close();
+    }
+  };
+
+  const toPublicProjectView = (project) => ({
+    projectId: project.projectId,
+    title: project.title,
+    subtitle: project.subtitle ?? "CLIPPER STUDIO",
+    sourceKind: project.sourceKind,
+    originalFilename: project.originalFilename,
+    durationSeconds: project.durationSeconds,
+    trimStartSeconds: project.trimStartSeconds ?? 0,
+    trimEndSeconds: project.trimEndSeconds ?? project.durationSeconds,
+    waveformPeaks: project.waveformPeaks ?? [],
+    captions: project.captions ?? [],
+    templateSelection: project.templateSelection ?? {
+      templateId: "editorial-kinetic",
+      templateVersion: "1",
+      variationId: "obsidian-gold",
+    },
+    brandKitId: project.brandKitId ?? null,
+    audioUrl: `/api/studio/projects/${encodeURIComponent(project.projectId)}/audio`,
+    coverUrl: `/api/studio/projects/${encodeURIComponent(project.projectId)}/cover`,
+    createdAt: project.createdAt,
+    updatedAt: project.updatedAt,
+  });
 
   const withCandidateStore = (fn) => {
     if (!existsSync(effectiveCandidateDb)) {
@@ -579,6 +741,9 @@ export const createStudioHandler = ({
         (sum, t) => sum + t.variations.length,
         0,
       );
+      const projectCount = existsSync(effectiveProjectsDb)
+        ? withProjectStore((store) => store.list().length)
+        : 0;
       json(response, 200, {
         queue: { total: queue.length, byState },
         templates: {
@@ -586,6 +751,7 @@ export const createStudioHandler = ({
           variationCount,
           sceneBlockCount: listSceneBlocks().length,
         },
+        projects: { total: projectCount },
         candidates: {
           available: candidatesResult.available,
           total: reviews.length,
@@ -600,6 +766,382 @@ export const createStudioHandler = ({
         },
         offlineSafe: process.env.AUDIOGRAM_VERIFY_OFFLINE === "1",
       });
+      return true;
+    }
+
+    // Studio local media projects (list / detail / audio / cover / upload / from-sample / render)
+    if (request.method === "GET" && pathname === "/api/studio/projects") {
+      const projects = existsSync(effectiveProjectsDb)
+        ? withProjectStore((store) => store.list().map(toPublicProjectView))
+        : [];
+      json(response, 200, { projects });
+      return true;
+    }
+
+    if (
+      request.method === "POST" &&
+      pathname === "/api/studio/projects/from-sample"
+    ) {
+      const body = await readJson(request);
+      const projectId = `proj-${randomUUID().slice(0, 12)}`;
+      const projectDir = join(effectiveDataRoot, "studio-projects", projectId);
+      await mkdir(projectDir, { recursive: true, mode: 0o700 });
+      const audioPath = join(projectDir, "audio.wav");
+      const coverPath = join(projectDir, "cover.jpg");
+      await copyFile(join(projectRoot, "public", "dialogue.wav"), audioPath);
+      await copyFile(
+        join(projectRoot, "public", "podcast-cover.jpeg"),
+        coverPath,
+      );
+      const captionsRaw = JSON.parse(
+        await readFile(join(projectRoot, "public", "captions.json"), "utf8"),
+      );
+      const waveformPeaks = await computeWaveformPeaks(audioPath, 120);
+      const maxCaptionSec = Math.max(
+        6,
+        ...captionsRaw.map((c) => Number(c.endMs || 0) / 1000),
+      );
+      const durationSeconds = Number(Math.min(30, maxCaptionSec).toFixed(2));
+      const now = new Date().toISOString();
+      const saved = withProjectStore((store) =>
+        store.save({
+          projectId,
+          title:
+            typeof body.title === "string" && body.title.trim()
+              ? body.title.trim().slice(0, 140)
+              : "Ep 550 - Supper Club × Remotion React",
+          subtitle:
+            typeof body.subtitle === "string" && body.subtitle.trim()
+              ? body.subtitle.trim().slice(0, 60)
+              : "LOCAL STUDIO PROJECT",
+          sourceKind: "sample",
+          originalFilename: "dialogue.wav",
+          audioPath,
+          coverPath,
+          durationSeconds,
+          trimStartSeconds: 0,
+          trimEndSeconds: Math.min(durationSeconds, 12),
+          waveformPeaks,
+          captions: buildTimedCaptions(captionsRaw, durationSeconds),
+          templateSelection: {
+            templateId: "editorial-kinetic",
+            templateVersion: "1",
+            variationId: "obsidian-gold",
+          },
+          brandKitId: null,
+          createdAt: now,
+          updatedAt: now,
+        }),
+      );
+      broadcast("projects.updated", { projectId: saved.projectId });
+      json(response, 201, { project: toPublicProjectView(saved) });
+      return true;
+    }
+
+    if (
+      request.method === "POST" &&
+      pathname === "/api/studio/projects/upload"
+    ) {
+      // Allow base64 payload up to ~70 MB JSON (~50 MB binary)
+      const body = await readJson(request, Math.ceil(MAX_UPLOAD_BYTES * 1.45));
+      if (typeof body.base64Data !== "string" || !body.base64Data.trim()) {
+        json(response, 400, { error: "base64Data is required" });
+        return true;
+      }
+      const { safeBase } = validateUploadFilename(body.filename);
+      const binary = Buffer.from(body.base64Data, "base64");
+      if (binary.length === 0 || binary.length > MAX_UPLOAD_BYTES) {
+        json(response, 413, {
+          error: `Media upload must be between 1 byte and ${Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))} MB`,
+        });
+        return true;
+      }
+      const projectId = `proj-${randomUUID().slice(0, 12)}`;
+      const projectDir = join(effectiveDataRoot, "studio-projects", projectId);
+      const rawUploadPath = join(projectDir, `raw-${safeBase}`);
+      await mkdir(projectDir, { recursive: true, mode: 0o700 });
+      try {
+        await writeFile(rawUploadPath, binary, { mode: 0o600 });
+        const ingested = await ingestLocalMedia({
+          inputPath: rawUploadPath,
+          outputDir: projectDir,
+          fallbackCoverPath: join(projectRoot, "public", "podcast-cover.jpeg"),
+        });
+        await rm(rawUploadPath, { force: true }).catch(() => undefined);
+        const title =
+          typeof body.title === "string" && body.title.trim()
+            ? body.title.trim().slice(0, 140)
+            : safeBase.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+        const subtitle =
+          typeof body.subtitle === "string" && body.subtitle.trim()
+            ? body.subtitle.trim().slice(0, 60)
+            : "LOCAL MEDIA";
+        const captions = buildTimedCaptions(
+          body.transcript,
+          ingested.durationSeconds,
+        );
+        const now = new Date().toISOString();
+        const saved = withProjectStore((store) =>
+          store.save({
+            projectId,
+            title,
+            subtitle,
+            sourceKind: "upload",
+            originalFilename: safeBase,
+            audioPath: ingested.audioPath,
+            coverPath: ingested.coverPath,
+            durationSeconds: ingested.durationSeconds,
+            trimStartSeconds: 0,
+            trimEndSeconds: Math.min(ingested.durationSeconds, 60),
+            waveformPeaks: ingested.waveformPeaks,
+            captions,
+            templateSelection: {
+              templateId: "editorial-kinetic",
+              templateVersion: "1",
+              variationId: "obsidian-gold",
+            },
+            brandKitId: null,
+            createdAt: now,
+            updatedAt: now,
+          }),
+        );
+        broadcast("projects.updated", { projectId: saved.projectId });
+        json(response, 201, { project: toPublicProjectView(saved) });
+      } catch (error) {
+        await rm(projectDir, { recursive: true, force: true }).catch(
+          () => undefined,
+        );
+        throw error;
+      }
+      return true;
+    }
+
+    if (
+      request.method === "GET" &&
+      parts.length === 4 &&
+      parts[2] === "projects"
+    ) {
+      const projectId = parts[3];
+      const project = existsSync(effectiveProjectsDb)
+        ? withProjectStore((store) => store.get(projectId))
+        : null;
+      if (!project) {
+        json(response, 404, { error: "Studio project not found" });
+        return true;
+      }
+      json(response, 200, { project: toPublicProjectView(project) });
+      return true;
+    }
+
+    if (
+      request.method === "GET" &&
+      parts.length === 5 &&
+      parts[2] === "projects" &&
+      (parts[4] === "audio" || parts[4] === "cover")
+    ) {
+      const projectId = parts[3];
+      const project = existsSync(effectiveProjectsDb)
+        ? withProjectStore((store) => store.get(projectId))
+        : null;
+      if (!project) {
+        json(response, 404, { error: "Studio project not found" });
+        return true;
+      }
+      if (parts[4] === "audio") {
+        await streamFileWithRange(request, response, project.audioPath, "audio/wav");
+        return true;
+      }
+      await streamFileWithRange(request, response, project.coverPath, "image/jpeg");
+      return true;
+    }
+
+    if (
+      request.method === "POST" &&
+      parts.length === 5 &&
+      parts[2] === "projects" &&
+      parts[4] === "render"
+    ) {
+      const projectId = parts[3];
+      const project = existsSync(effectiveProjectsDb)
+        ? withProjectStore((store) => store.get(projectId))
+        : null;
+      if (!project) {
+        json(response, 404, { error: "Studio project not found" });
+        return true;
+      }
+      const body = await readJson(request);
+      const resolved = resolveTemplateSelection({
+        templateId: body.templateId ?? project.templateSelection?.templateId,
+        templateVersion:
+          body.templateVersion ?? project.templateSelection?.templateVersion ?? "1",
+        variationId: body.variationId ?? project.templateSelection?.variationId,
+      });
+      const title =
+        typeof body.title === "string" && body.title.trim()
+          ? body.title.trim().slice(0, 140)
+          : project.title;
+      const caption =
+        typeof body.caption === "string"
+          ? body.caption.slice(0, 2000)
+          : `${title} — rendered locally from Studio Project.`;
+      const accountId =
+        typeof body.accountId === "string" && body.accountId.trim()
+          ? body.accountId.trim()
+          : "studio-local";
+      const job = {
+        jobId: randomUUID(),
+        kind: "render-project",
+        status: "running",
+        stage: "queued",
+        message: `Preparing project render: ${title} (${resolved.selection.templateId}/${resolved.selection.variationId})…`,
+        title,
+        sourceItemId: null,
+        projectId,
+        selections: [resolved.selection],
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        completedCount: 0,
+        totalCount: 1,
+        itemIds: /** @type {string[]} */ ([]),
+        error: /** @type {string | null} */ (null),
+      };
+      studioJobs.unshift(job);
+      if (studioJobs.length > 40) studioJobs.length = 40;
+      broadcast("job.updated", { job });
+
+      void (async () => {
+        try {
+          const rendered = await renderProjectImpl({
+            projectRoot,
+            artifactRoot,
+            project: { ...project, title },
+            resolved,
+            onProgress: (stage, message) => {
+              job.stage = stage;
+              job.message = message;
+              job.updatedAt = new Date().toISOString();
+              broadcast("job.updated", { job });
+            },
+          });
+          const enqueued = ledger.enqueueArtifact({
+            artifactRelativePath: rendered.artifactRelativePath,
+            artifactHash: rendered.artifactHash,
+            treatmentId: rendered.treatmentId,
+            treatmentVersion: rendered.treatmentVersion,
+            title,
+            caption,
+            accountId,
+          });
+          if (enqueued?.id) job.itemIds.push(enqueued.id);
+          job.completedCount = 1;
+          job.status = "completed";
+          job.stage = "completed";
+          job.message = `Rendered project "${title}" into approval queue.`;
+          job.updatedAt = new Date().toISOString();
+          broadcast("queue.updated", { itemId: enqueued?.id ?? null });
+          broadcast("job.updated", { job });
+        } catch (error) {
+          job.status = "failed";
+          job.stage = "failed";
+          job.error =
+            error instanceof Error ? error.message : "Project render failed";
+          job.message = job.error;
+          job.updatedAt = new Date().toISOString();
+          broadcast("job.updated", { job });
+        }
+      })();
+
+      json(response, 202, { job });
+      return true;
+    }
+
+    // YouTube URL pipeline intake (Direct Render or Candidate Review + Jev)
+    if (
+      request.method === "POST" &&
+      pathname === "/api/studio/jobs/youtube-url"
+    ) {
+      const body = await readJson(request);
+      const parsed = parseYouTubeVideoUrl(String(body.url ?? "").trim());
+      const mode =
+        body.mode === "candidate-review" ? "candidate-review" : "direct-render";
+      const selector =
+        body.selector === "youtube-heatmap"
+          ? "youtube-heatmap"
+          : "transcript-llm";
+      const resolved = resolveTemplateSelection({
+        templateId: body.templateId ?? "editorial-kinetic",
+        templateVersion: body.templateVersion ?? "1",
+        variationId: body.variationId,
+      });
+      if (
+        process.env.AUDIOGRAM_VERIFY_OFFLINE === "1" &&
+        !runYouTubeJobImpl
+      ) {
+        json(response, 403, {
+          error:
+            "YouTube network intake is disabled while AUDIOGRAM_VERIFY_OFFLINE=1. Use Local Media Drop-In or unset AUDIOGRAM_VERIFY_OFFLINE for live YouTube URLs.",
+          code: "OFFLINE_MODE_ACTIVE",
+        });
+        return true;
+      }
+      const runner = runYouTubeJobImpl ?? defaultRunYouTubeJob;
+      const job = {
+        jobId: randomUUID(),
+        kind: "youtube-url",
+        status: "running",
+        stage: "queued",
+        message: `Starting YouTube ${mode} for ${parsed.videoId}…`,
+        title: `YouTube · ${parsed.videoId}`,
+        sourceItemId: null,
+        sourceUrl: parsed.sourceUrl,
+        selections: [resolved.selection],
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        completedCount: 0,
+        totalCount: 1,
+        itemIds: /** @type {string[]} */ ([]),
+        error: /** @type {string | null} */ (null),
+      };
+      studioJobs.unshift(job);
+      if (studioJobs.length > 40) studioJobs.length = 40;
+      broadcast("job.updated", { job });
+
+      void (async () => {
+        try {
+          const outcome = await runner({
+            projectRoot,
+            dataRoot: effectiveDataRoot,
+            sourceUrl: parsed.sourceUrl,
+            mode,
+            selector,
+            selection: resolved.selection,
+            onProgress: (stage, message) => {
+              job.stage = stage;
+              job.message = message;
+              job.updatedAt = new Date().toISOString();
+              broadcast("job.updated", { job });
+            },
+          });
+          job.completedCount = 1;
+          job.status = "completed";
+          job.stage = "completed";
+          job.message =
+            outcome?.message ?? `Completed YouTube ${mode} for ${parsed.videoId}.`;
+          job.updatedAt = new Date().toISOString();
+          broadcast("queue.updated", { sourceUrl: parsed.sourceUrl });
+          broadcast("job.updated", { job });
+        } catch (error) {
+          job.status = "failed";
+          job.stage = "failed";
+          job.error =
+            error instanceof Error ? error.message : "YouTube intake failed";
+          job.message = job.error;
+          job.updatedAt = new Date().toISOString();
+          broadcast("job.updated", { job });
+        }
+      })();
+
+      json(response, 202, { job, source: parsed });
       return true;
     }
 

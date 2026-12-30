@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile, copyFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,6 +16,11 @@ import { createExplainerWorkflow } from "./explainer/workflow.mjs";
 import { createPublishingExecution } from "./publishing-execution.mjs";
 import { createPublishingLedger } from "./publishing-ledger.mjs";
 import { createPublishingServer } from "./publishing-server.mjs";
+import {
+  buildTimedCaptions,
+  computeWaveformPeaks,
+  createStudioProjectStore,
+} from "./studio-projects.mjs";
 import { treatmentRegistry } from "./treatment-registry.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -652,15 +657,69 @@ export const seedStudioDemo = async ({
     jobStore.close();
   }
 
+  // Seed 1 Local Studio Project with real FFmpeg 120-pt RMS waveform peaks
+  const projectsDbPath = join(root, "studio-projects.sqlite");
+  const projectStore = createStudioProjectStore(projectsDbPath);
+  const demoProjectId = "demo-project-001";
+  try {
+    if (!projectStore.get(demoProjectId)) {
+      const projDir = join(root, "studio-projects", demoProjectId);
+      await mkdir(projDir, { recursive: true });
+      const audioPath = join(projDir, "audio.wav");
+      const coverPath = join(projDir, "cover.jpg");
+      await copyFile(join(projectRoot, "public", "dialogue.wav"), audioPath);
+      await copyFile(
+        join(projectRoot, "public", "podcast-cover.jpeg"),
+        coverPath,
+      );
+      const captionsRaw = JSON.parse(
+        await readFile(join(projectRoot, "public", "captions.json"), "utf8"),
+      );
+      const waveformPeaks = await computeWaveformPeaks(audioPath, 120);
+      const maxSec = Math.max(
+        6,
+        ...captionsRaw.map((c) => Number(c.endMs || 0) / 1000),
+      );
+      const durationSeconds = Number(Math.min(30, maxSec).toFixed(2));
+      const now = new Date().toISOString();
+      projectStore.save({
+        projectId: demoProjectId,
+        title: "Ep 550 - Supper Club × Remotion React",
+        subtitle: "STUDIO DEMO PROJECT",
+        sourceKind: "sample",
+        originalFilename: "dialogue.wav",
+        audioPath,
+        coverPath,
+        durationSeconds,
+        trimStartSeconds: 0,
+        trimEndSeconds: Math.min(durationSeconds, 12),
+        waveformPeaks,
+        captions: buildTimedCaptions(captionsRaw, durationSeconds),
+        templateSelection: {
+          templateId: "editorial-kinetic",
+          templateVersion: "1",
+          variationId: "obsidian-gold",
+        },
+        brandKitId: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+  } finally {
+    projectStore.close();
+  }
+
   return {
     dataRoot: root,
     publishingDbPath,
     candidateDbPath,
+    projectsDbPath,
     jobsDbPath,
     diagnosticsRoot: runsDir,
     itemIds,
     reviewAwaitingId,
     reviewExplainerId,
+    demoProjectId,
     sampleJobId,
   };
 };

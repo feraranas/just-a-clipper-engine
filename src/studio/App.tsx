@@ -9,16 +9,19 @@ import {
   type SceneBlockInfo,
   type StudioJob,
   type StudioOverview,
+  type StudioProject,
   type TemplateInfo,
 } from "./api";
 import { CandidatesView } from "./components/CandidatesView";
 import { CompareView } from "./components/CompareView";
+import { CreateView } from "./components/CreateView";
 import { ExplainerView } from "./components/ExplainerView";
 import { JobsView } from "./components/JobsView";
 import { PlaygroundView } from "./components/PlaygroundView";
 import { TheaterView } from "./components/TheaterView";
 
 type TabId =
+  | "create"
   | "theater"
   | "playground"
   | "compare"
@@ -42,6 +45,9 @@ export const App: React.FC = () => {
   const [explainers, setExplainers] = useState<ExplainerStoryboard[]>([]);
   const [studioJobs, setStudioJobs] = useState<StudioJob[]>([]);
   const [debugJobs, setDebugJobs] = useState<DebugJobSummary[]>([]);
+  const [projects, setProjects] = useState<StudioProject[]>([]);
+  const [activePlaygroundProject, setActivePlaygroundProject] =
+    useState<StudioProject | null>(null);
   const [showSafeZone, setShowSafeZone] = useState(false);
   const [sseConnected, setSseConnected] = useState(false);
   const [toasts, setToasts] = useState<ToastEntry[]>([]);
@@ -69,6 +75,7 @@ export const App: React.FC = () => {
       expRes,
       jobsRes,
       dbgRes,
+      projRes,
     ] = await Promise.all([
       studioApi.getOverview().catch(() => null),
       studioApi.getQueue().catch(() => ({ items: [] })),
@@ -80,6 +87,7 @@ export const App: React.FC = () => {
         .catch(() => ({ available: false, explainers: [] })),
       studioApi.getStudioJobs().catch(() => ({ jobs: [] })),
       studioApi.getDebugJobs().catch(() => []),
+      studioApi.getProjects().catch(() => ({ projects: [] })),
     ]);
 
     if (overviewRes) setOverview(overviewRes);
@@ -102,6 +110,7 @@ export const App: React.FC = () => {
     setExplainers(expRes.explainers);
     setStudioJobs(jobsRes.jobs);
     setDebugJobs(dbgRes);
+    setProjects(projRes.projects);
   }, []);
 
   useEffect(() => {
@@ -136,6 +145,9 @@ export const App: React.FC = () => {
     source.addEventListener("queue.updated", () => {
       void refreshAll();
     });
+    source.addEventListener("projects.updated", () => {
+      void refreshAll();
+    });
     source.onerror = () => setSseConnected(false);
     return () => source.close();
   }, [refreshAll, pushToast]);
@@ -143,6 +155,7 @@ export const App: React.FC = () => {
   const runningJobs = studioJobs.filter((j) => j.status === "running").length;
 
   const navItems: { id: TabId; label: string; badge?: string | number }[] = [
+    { id: "create", label: "Create Studio", badge: projects.length },
     { id: "theater", label: "Reels Theater", badge: items.length },
     {
       id: "playground",
@@ -247,6 +260,20 @@ export const App: React.FC = () => {
       </aside>
 
       <main className="studio-main">
+        {tab === "create" && (
+          <CreateView
+            templates={templates}
+            projects={projects}
+            offlineSafe={Boolean(overview?.offlineSafe)}
+            onRefresh={refreshAll}
+            onJobStarted={() => setTab("jobs")}
+            onOpenProjectInPlayground={(proj) => {
+              setActivePlaygroundProject(proj);
+              setTab("playground");
+            }}
+            onToast={pushToast}
+          />
+        )}
         {tab === "theater" && (
           <TheaterView
             items={items}
@@ -262,7 +289,13 @@ export const App: React.FC = () => {
         {tab === "playground" && (
           <PlaygroundView
             templates={templates}
-            sampleCaptions={sampleCaptions}
+            sampleCaptions={
+              activePlaygroundProject?.captions ?? sampleCaptions
+            }
+            initialTitle={activePlaygroundProject?.title}
+            initialSubtitle={activePlaygroundProject?.subtitle}
+            audioUrl={activePlaygroundProject?.audioUrl}
+            coverUrl={activePlaygroundProject?.coverUrl}
             onToast={pushToast}
             onJobStarted={() => setTab("jobs")}
           />
