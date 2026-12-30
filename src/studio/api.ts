@@ -162,6 +162,29 @@ export const brandKitToOverride = (
   };
 };
 
+export type PreflightCheck = {
+  id: string;
+  label: string;
+  category: string;
+  status: "ready" | "warn" | "missing" | "offline";
+  summary: string;
+  detail: string;
+  actionCommand: string | null;
+};
+
+export type StudioPreflightReport = {
+  checkedAt: string;
+  offlineSafe: boolean;
+  summary: {
+    ready: number;
+    warn: number;
+    missing: number;
+    offline: number;
+    total: number;
+  };
+  checks: PreflightCheck[];
+};
+
 export type StudioProject = {
   projectId: string;
   title: string;
@@ -322,6 +345,13 @@ export const studioApi = {
       `/api/items/${encodeURIComponent(id)}/approve`,
       { method: "POST", body: { scheduledAt } },
     ),
+  rescheduleItem: (id: string, scheduledAt: string) =>
+    requestJson<{ item: PublishingItem }>(
+      `/api/items/${encodeURIComponent(id)}/reschedule`,
+      { method: "POST", body: { scheduledAt } },
+    ),
+  getPreflight: () =>
+    requestJson<StudioPreflightReport>("/api/studio/preflight"),
   rejectItem: (id: string, reason: string) =>
     requestJson<{ item: PublishingItem }>(
       `/api/items/${encodeURIComponent(id)}/reject`,

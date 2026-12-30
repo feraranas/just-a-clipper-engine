@@ -172,6 +172,8 @@ export const createPublishingServer = ({
             item = ledger.updateCaption(id, body.caption);
           else if (parts[3] === "approve" || parts[3] === "schedule")
             item = ledger.approveItem(id, body.scheduledAt);
+          else if (parts[3] === "reschedule")
+            item = ledger.rescheduleApprovedItem(id, body.scheduledAt);
           else if (parts[3] === "reject")
             item = ledger.rejectItem(id, body.reason);
           else if (parts[3] === "retry") {

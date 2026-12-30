@@ -32,6 +32,7 @@ import {
   validateBrandKitInput,
   validateLogoUpload,
 } from "./studio-brand-kits.mjs";
+import { runStudioPreflight } from "./studio-preflight.mjs";
 import {
   MAX_UPLOAD_BYTES,
   buildTimedCaptions,
@@ -798,6 +799,21 @@ export const createStudioHandler = ({
       request.on("close", () => {
         sseClients.delete(response);
       });
+      return true;
+    }
+
+    // Read-only Local Engine Preflight Diagnostics (zero network calls, zero secrets)
+    if (request.method === "GET" && pathname === "/api/studio/preflight") {
+      const report = await runStudioPreflight({
+        projectRoot,
+        dataRoot: effectiveDataRoot,
+        artifactRoot,
+        publishingDbPath: join(effectiveDataRoot, "instagram-publishing.sqlite"),
+        projectsDbPath: effectiveProjectsDb,
+        brandKitsDbPath: effectiveBrandKitsDb,
+        candidateDbPath: effectiveCandidateDb,
+      });
+      json(response, 200, report);
       return true;
     }
 

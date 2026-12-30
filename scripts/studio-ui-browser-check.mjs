@@ -204,6 +204,19 @@ try {
   await new Promise((r) => setTimeout(r, 350));
   await captureScreenshot("01-theater-qa.png");
 
+  // 1a. Publishing Calendar + Read-Only Local Engine Preflight Dashboard
+  await evaluate(`document.querySelector('[data-testid="nav-calendar"]')?.click()`);
+  await waitFor(`Boolean(document.querySelector('[data-testid="publishing-calendar-grid"]'))`);
+  await waitFor(`document.querySelectorAll('[data-testid^="preflight-card-"]').length === 7`);
+  await waitFor(`Boolean(document.querySelector('[data-testid^="reschedule-plus1d-"]'))`);
+  await evaluate(`document.querySelector('[data-testid^="reschedule-plus1d-"]')?.click()`);
+  await waitFor(`document.body.textContent.includes('Rescheduled')`);
+  await waitFor(`Boolean(document.querySelector('[data-testid^="schedule-gap-day-"]'))`);
+  await evaluate(`document.querySelector('[data-testid^="schedule-gap-day-"]')?.click()`);
+  await waitFor(`document.body.textContent.includes('Approved & scheduled')`);
+  await new Promise((r) => setTimeout(r, 300));
+  await captureScreenshot("09-calendar-preflight.png");
+
   // 1b. Create Studio (YouTube URL intake + Local Media Drop-In + Studio Projects)
   await evaluate(`document.querySelector('[data-testid="nav-create"]')?.click()`);
   await waitFor(`Boolean(document.querySelector('[data-testid="youtube-intake-deck"]'))`);
@@ -312,12 +325,13 @@ try {
   assert.deepEqual(errors, [], `Browser errors detected: ${errors.join("; ")}`);
   const summary = {
     passed: true,
-    viewsVerified: 9,
+    viewsVerified: 10,
     realVideos: renderRealVideos,
     screenshots: [
       "00-create-studio.png",
       "07-waveform-caption-editor.png",
       "01-theater-qa.png",
+      "09-calendar-preflight.png",
       "02-playground-editorial.png",
       "02b-playground-quote-cinema.png",
       "08-brand-kits-studio.png",

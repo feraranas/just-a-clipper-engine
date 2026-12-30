@@ -387,6 +387,32 @@ export const createPublishingLedger = (
           .run(normalizedScheduledAt, timestamp, timestamp, id);
         return getItem(id);
     }),
+    rescheduleApprovedItem: (id, scheduledAt) => withImmediateTransaction(() => {
+      const item = getItem(id);
+      if (!item) throw new Error(`Publishing item not found: ${id}`);
+      if (item.state !== "approved") {
+        throw new Error(`Cannot reschedule item in state: ${item.state}`);
+      }
+      if (
+        item.approvalDecision !== "approved" ||
+        item.approvedCaption !== item.caption ||
+        item.approvedArtifactHash !== item.artifactHash
+      ) {
+        throw new Error(
+          "Cannot reschedule item without intact approval metadata",
+        );
+      }
+      const normalizedScheduledAt = normalizeScheduledAt(scheduledAt);
+      const timestamp = now();
+      database
+        .prepare(`
+          UPDATE publishing_items
+          SET scheduled_at = ?, updated_at = ?
+          WHERE id = ? AND state = 'approved'
+        `)
+        .run(normalizedScheduledAt, timestamp, id);
+      return getItem(id);
+    }),
     rejectItem: (id, reason) => {
       const value = requiredText(reason, "reason");
       const item = getItem(id);
