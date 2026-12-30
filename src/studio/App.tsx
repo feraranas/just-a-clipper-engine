@@ -15,6 +15,7 @@ import {
 import { CandidatesView } from "./components/CandidatesView";
 import { CompareView } from "./components/CompareView";
 import { CreateView } from "./components/CreateView";
+import { EditorView } from "./components/EditorView";
 import { ExplainerView } from "./components/ExplainerView";
 import { JobsView } from "./components/JobsView";
 import { PlaygroundView } from "./components/PlaygroundView";
@@ -22,6 +23,7 @@ import { TheaterView } from "./components/TheaterView";
 
 type TabId =
   | "create"
+  | "editor"
   | "theater"
   | "playground"
   | "compare"
@@ -46,6 +48,9 @@ export const App: React.FC = () => {
   const [studioJobs, setStudioJobs] = useState<StudioJob[]>([]);
   const [debugJobs, setDebugJobs] = useState<DebugJobSummary[]>([]);
   const [projects, setProjects] = useState<StudioProject[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
+    null,
+  );
   const [activePlaygroundProject, setActivePlaygroundProject] =
     useState<StudioProject | null>(null);
   const [showSafeZone, setShowSafeZone] = useState(false);
@@ -111,6 +116,13 @@ export const App: React.FC = () => {
     setStudioJobs(jobsRes.jobs);
     setDebugJobs(dbgRes);
     setProjects(projRes.projects);
+    if (projRes.projects.length > 0) {
+      setSelectedProjectId((prev) =>
+        prev && projRes.projects.some((p) => p.projectId === prev)
+          ? prev
+          : projRes.projects[0].projectId,
+      );
+    }
   }, []);
 
   useEffect(() => {
@@ -156,6 +168,7 @@ export const App: React.FC = () => {
 
   const navItems: { id: TabId; label: string; badge?: string | number }[] = [
     { id: "create", label: "Create Studio", badge: projects.length },
+    { id: "editor", label: "Waveform & Captions" },
     { id: "theater", label: "Reels Theater", badge: items.length },
     {
       id: "playground",
@@ -267,10 +280,25 @@ export const App: React.FC = () => {
             offlineSafe={Boolean(overview?.offlineSafe)}
             onRefresh={refreshAll}
             onJobStarted={() => setTab("jobs")}
+            onOpenProjectInEditor={(proj) => {
+              setSelectedProjectId(proj.projectId);
+              setTab("editor");
+            }}
             onOpenProjectInPlayground={(proj) => {
               setActivePlaygroundProject(proj);
               setTab("playground");
             }}
+            onToast={pushToast}
+          />
+        )}
+        {tab === "editor" && (
+          <EditorView
+            projects={projects}
+            templates={templates}
+            selectedProjectId={selectedProjectId}
+            onSelectProjectId={setSelectedProjectId}
+            onRefresh={refreshAll}
+            onJobStarted={() => setTab("jobs")}
             onToast={pushToast}
           />
         )}

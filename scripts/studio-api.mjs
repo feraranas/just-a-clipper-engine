@@ -32,6 +32,7 @@ import {
   createStudioProjectStore,
   ingestLocalMedia,
   renderStudioProject,
+  validateAndApplyProjectUpdate,
   validateUploadFilename,
 } from "./studio-projects.mjs";
 import { treatmentRegistry } from "./treatment-registry.mjs";
@@ -930,6 +931,27 @@ export const createStudioHandler = ({
         return true;
       }
       json(response, 200, { project: toPublicProjectView(project) });
+      return true;
+    }
+
+    if (
+      (request.method === "PATCH" || request.method === "PUT") &&
+      parts.length === 4 &&
+      parts[2] === "projects"
+    ) {
+      const projectId = parts[3];
+      const existing = existsSync(effectiveProjectsDb)
+        ? withProjectStore((store) => store.get(projectId))
+        : null;
+      if (!existing) {
+        json(response, 404, { error: "Studio project not found" });
+        return true;
+      }
+      const body = await readJson(request, 4 * 1024 * 1024);
+      const updatedRecord = validateAndApplyProjectUpdate(existing, body);
+      const saved = withProjectStore((store) => store.save(updatedRecord));
+      broadcast("projects.updated", { projectId: saved.projectId });
+      json(response, 200, { project: toPublicProjectView(saved) });
       return true;
     }
 

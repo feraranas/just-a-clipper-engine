@@ -409,6 +409,26 @@ export const studioApi = {
       `/api/studio/projects/${encodeURIComponent(projectId)}/render`,
       { method: "POST", body },
     ),
+  updateProject: (
+    projectId: string,
+    patch: {
+      title?: string;
+      subtitle?: string;
+      trimStartSeconds?: number;
+      trimEndSeconds?: number;
+      captions?: Caption[];
+      templateSelection?: {
+        templateId: string;
+        templateVersion?: string;
+        variationId: string;
+      };
+      brandKitId?: string | null;
+    },
+  ) =>
+    requestJson<{ project: StudioProject }>(
+      `/api/studio/projects/${encodeURIComponent(projectId)}`,
+      { method: "PATCH", body: patch },
+    ),
   getDebugJobs: async (): Promise<DebugJobSummary[]> => {
     try {
       const data = await requestJson<{ jobs?: DebugJobSummary[] }>(
