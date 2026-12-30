@@ -250,6 +250,28 @@ try {
   await new Promise((r) => setTimeout(r, 600));
   await captureScreenshot("02b-playground-quote-cinema.png");
 
+  // 2b. Custom Brand Kits Studio (verify seeded kits, create new kit, inspect live Player!)
+  await evaluate(`document.querySelector('[data-testid="nav-brand-kits"]')?.click()`);
+  await waitFor(`document.querySelectorAll('[data-testid^="brand-kit-card-"]').length >= 2`);
+  await waitFor(`Boolean(document.querySelector('[data-testid="brand-kit-live-player"]'))`);
+  await evaluate(`document.querySelector('[data-testid="new-brand-kit-btn"]')?.click()`);
+  await evaluate(`(() => {
+    const setVal = (sel, val) => {
+      const el = document.querySelector(sel);
+      const proto = el.tagName === 'SELECT' ? window.HTMLSelectElement.prototype : window.HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, val);
+      el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+    };
+    setVal('[data-testid="brand-kit-name-input"]', 'Emerald Broadcast');
+    setVal('[data-testid="brand-kit-handle-input"]', '@clipperstudio');
+    setVal('[data-testid="brand-kit-accent-input"]', '#10b981');
+    setVal('[data-testid="brand-kit-font-select"]', 'serif');
+  })()`);
+  await evaluate(`document.querySelector('[data-testid="save-brand-kit-btn"]')?.click()`);
+  await waitFor(`document.querySelectorAll('[data-testid^="brand-kit-card-"]').length >= 3`);
+  await new Promise((r) => setTimeout(r, 700));
+  await captureScreenshot("08-brand-kits-studio.png");
+
   // 3. A/B Compare Lab
   await evaluate(`document.querySelector('[data-testid="nav-compare"]')?.click()`);
   await waitFor(`Boolean(document.querySelector('[data-testid="compare-lab-grid"]'))`);
@@ -290,7 +312,7 @@ try {
   assert.deepEqual(errors, [], `Browser errors detected: ${errors.join("; ")}`);
   const summary = {
     passed: true,
-    viewsVerified: 8,
+    viewsVerified: 9,
     realVideos: renderRealVideos,
     screenshots: [
       "00-create-studio.png",
@@ -298,6 +320,7 @@ try {
       "01-theater-qa.png",
       "02-playground-editorial.png",
       "02b-playground-quote-cinema.png",
+      "08-brand-kits-studio.png",
       "03-compare-lab.png",
       "04-candidates-jev.png",
       "05-explainer-director.png",

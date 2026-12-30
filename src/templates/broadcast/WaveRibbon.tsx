@@ -13,13 +13,17 @@ import {
 import {
   BROADCAST_FONT_MONO,
   BROADCAST_FONT_SANS,
+  BrandHandleBadge,
   IG_REELS_SAFE_ZONE,
   SafeZoneOverlay,
   findActiveCaptionPage,
   findActiveWordIndex,
   formatTimecode,
   groupCaptionPages,
+  hexToRgba,
   mergeCaptionWords,
+  pickContrastText,
+  resolveBrandFont,
   useAudioFrequencyBands,
   type BroadcastAudiogramProps,
 } from "./shared";
@@ -115,10 +119,43 @@ export const WaveRibbon: React.FC<BroadcastAudiogramProps> = ({
   captions,
   preset,
   showSafeZone = false,
+  brandOverride,
 }) => {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
-  const palette = WAVE_RIBBON_PRESETS[preset] ?? WAVE_RIBBON_PRESETS.aurora;
+  const basePalette = WAVE_RIBBON_PRESETS[preset] ?? WAVE_RIBBON_PRESETS.aurora;
+  const palette: RibbonPalette = brandOverride
+    ? {
+        ...basePalette,
+        bg: brandOverride.bg ?? basePalette.bg,
+        gridLine: brandOverride.text
+          ? hexToRgba(brandOverride.text, 0.16)
+          : basePalette.gridLine,
+        text: brandOverride.text ?? basePalette.text,
+        muted: brandOverride.muted ?? basePalette.muted,
+        accent: brandOverride.accent ?? basePalette.accent,
+        ribbon1: brandOverride.accent ?? basePalette.ribbon1,
+        ribbon2: brandOverride.text ?? basePalette.ribbon2,
+        ribbon3: brandOverride.muted ?? basePalette.ribbon3,
+        captionBoxBg: brandOverride.surface
+          ? hexToRgba(brandOverride.surface, 0.86)
+          : basePalette.captionBoxBg,
+        captionBoxBorder: brandOverride.accent
+          ? hexToRgba(brandOverride.accent, 0.34)
+          : basePalette.captionBoxBorder,
+        wordActive: brandOverride.accent ?? basePalette.wordActive,
+        wordPast: brandOverride.text ?? basePalette.wordPast,
+        wordUpcoming: brandOverride.text
+          ? hexToRgba(brandOverride.text, 0.36)
+          : basePalette.wordUpcoming,
+      }
+    : basePalette;
+  const primaryFont = resolveBrandFont(
+    brandOverride?.fontStyle,
+    BROADCAST_FONT_SANS,
+  );
+  const showVisualizer = brandOverride?.showVisualizer ?? true;
+  const showProgressBar = brandOverride?.showProgressBar ?? true;
 
   const audioSrc = audioFileName.startsWith("http") || audioFileName.startsWith("/")
     ? audioFileName
@@ -152,7 +189,7 @@ export const WaveRibbon: React.FC<BroadcastAudiogramProps> = ({
     <AbsoluteFill
       style={{
         backgroundColor: palette.bg,
-        fontFamily: BROADCAST_FONT_SANS,
+        fontFamily: primaryFont,
         color: palette.text,
         overflow: "hidden",
       }}
@@ -191,7 +228,11 @@ export const WaveRibbon: React.FC<BroadcastAudiogramProps> = ({
                   padding: "4px 12px",
                   borderRadius: 6,
                   backgroundColor: palette.accent,
-                  color: preset === "swiss-mono" ? "#ffffff" : "#070c14",
+                  color: brandOverride?.accent
+                    ? pickContrastText(brandOverride.accent)
+                    : preset === "swiss-mono"
+                      ? "#ffffff"
+                      : "#070c14",
                 }}
               >
                 01
@@ -208,16 +249,25 @@ export const WaveRibbon: React.FC<BroadcastAudiogramProps> = ({
                 {subtitle.toUpperCase()}
               </span>
             </div>
-            <span
-              style={{
-                fontFamily: BROADCAST_FONT_MONO,
-                fontSize: 19,
-                fontWeight: 600,
-                color: palette.muted,
-              }}
-            >
-              -{formatTimecode(remainingSeconds)}
-            </span>
+            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+              <BrandHandleBadge
+                handle={brandOverride?.handle}
+                logoSrc={brandOverride?.logoSrc}
+                accentColor={palette.accent}
+                textColor={palette.text}
+                surfaceColor={palette.captionBoxBg}
+              />
+              <span
+                style={{
+                  fontFamily: BROADCAST_FONT_MONO,
+                  fontSize: 19,
+                  fontWeight: 600,
+                  color: palette.muted,
+                }}
+              >
+                -{formatTimecode(remainingSeconds)}
+              </span>
+            </div>
           </div>
 
           <div style={{ display: "flex", alignItems: "flex-start", gap: 24 }}>
@@ -253,57 +303,59 @@ export const WaveRibbon: React.FC<BroadcastAudiogramProps> = ({
         </div>
 
         {/* Layered FFT SVG Bezier Ribbons */}
-        <div
-          style={{
-            position: "relative",
-            width: "100%",
-            height: 320,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <svg
-            width="100%"
-            height="100%"
-            viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-            preserveAspectRatio="none"
+        {showVisualizer && (
+          <div
+            style={{
+              position: "relative",
+              width: "100%",
+              height: 320,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
           >
-            <line
-              x1="0"
-              y1="160"
-              x2={svgWidth}
-              y2="160"
-              stroke={palette.gridLine}
-              strokeWidth="1.5"
-              strokeDasharray="6 8"
-            />
-            <path
-              d={path3}
-              fill="none"
-              stroke={palette.ribbon3}
-              strokeWidth="5"
-              strokeLinecap="round"
-              opacity="0.48"
-            />
-            <path
-              d={path2}
-              fill="none"
-              stroke={palette.ribbon2}
-              strokeWidth="7"
-              strokeLinecap="round"
-              opacity="0.72"
-            />
-            <path
-              d={path1}
-              fill="none"
-              stroke={palette.ribbon1}
-              strokeWidth="9"
-              strokeLinecap="round"
-              opacity="0.96"
-            />
-          </svg>
-        </div>
+            <svg
+              width="100%"
+              height="100%"
+              viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+              preserveAspectRatio="none"
+            >
+              <line
+                x1="0"
+                y1="160"
+                x2={svgWidth}
+                y2="160"
+                stroke={palette.gridLine}
+                strokeWidth="1.5"
+                strokeDasharray="6 8"
+              />
+              <path
+                d={path3}
+                fill="none"
+                stroke={palette.ribbon3}
+                strokeWidth="5"
+                strokeLinecap="round"
+                opacity="0.48"
+              />
+              <path
+                d={path2}
+                fill="none"
+                stroke={palette.ribbon2}
+                strokeWidth="7"
+                strokeLinecap="round"
+                opacity="0.72"
+              />
+              <path
+                d={path1}
+                fill="none"
+                stroke={palette.ribbon1}
+                strokeWidth="9"
+                strokeLinecap="round"
+                opacity="0.96"
+              />
+            </svg>
+          </div>
+        )}
 
         {/* Crisp Lower-Third Editorial Caption Stage */}
         <Interactive.Div
@@ -355,53 +407,55 @@ export const WaveRibbon: React.FC<BroadcastAudiogramProps> = ({
             })}
           </div>
 
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 16,
-              paddingTop: 14,
-              borderTop: `1.5px solid ${palette.gridLine}`,
-            }}
-          >
-            <span
-              style={{
-                fontFamily: BROADCAST_FONT_MONO,
-                fontSize: 18,
-                fontWeight: 700,
-                color: palette.accent,
-              }}
-            >
-              {formatTimecode(frame / fps)}
-            </span>
+          {showProgressBar && (
             <div
               style={{
-                flex: 1,
-                height: 6,
-                backgroundColor: palette.gridLine,
-                borderRadius: 999,
-                overflow: "hidden",
+                display: "flex",
+                alignItems: "center",
+                gap: 16,
+                paddingTop: 14,
+                borderTop: `1.5px solid ${palette.gridLine}`,
               }}
             >
+              <span
+                style={{
+                  fontFamily: BROADCAST_FONT_MONO,
+                  fontSize: 18,
+                  fontWeight: 700,
+                  color: palette.accent,
+                }}
+              >
+                {formatTimecode(frame / fps)}
+              </span>
               <div
                 style={{
-                  width: `${(progressRatio * 100).toFixed(2)}%`,
-                  height: "100%",
-                  backgroundColor: palette.accent,
+                  flex: 1,
+                  height: 6,
+                  backgroundColor: palette.gridLine,
+                  borderRadius: 999,
+                  overflow: "hidden",
                 }}
-              />
+              >
+                <div
+                  style={{
+                    width: `${(progressRatio * 100).toFixed(2)}%`,
+                    height: "100%",
+                    backgroundColor: palette.accent,
+                  }}
+                />
+              </div>
+              <span
+                style={{
+                  fontFamily: BROADCAST_FONT_MONO,
+                  fontSize: 18,
+                  fontWeight: 600,
+                  color: palette.muted,
+                }}
+              >
+                {formatTimecode(durationInFrames / fps)}
+              </span>
             </div>
-            <span
-              style={{
-                fontFamily: BROADCAST_FONT_MONO,
-                fontSize: 18,
-                fontWeight: 600,
-                color: palette.muted,
-              }}
-            >
-              {formatTimecode(durationInFrames / fps)}
-            </span>
-          </div>
+          )}
         </Interactive.Div>
       </div>
 

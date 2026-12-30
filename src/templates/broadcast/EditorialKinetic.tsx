@@ -13,13 +13,17 @@ import {
 import {
   BROADCAST_FONT_MONO,
   BROADCAST_FONT_SANS,
+  BrandHandleBadge,
   IG_REELS_SAFE_ZONE,
   SafeZoneOverlay,
   findActiveCaptionPage,
   findActiveWordIndex,
   formatTimecode,
   groupCaptionPages,
+  hexToRgba,
   mergeCaptionWords,
+  pickContrastText,
+  resolveBrandFont,
   useAudioFrequencyBands,
   type BroadcastAudiogramProps,
 } from "./shared";
@@ -111,12 +115,53 @@ export const EditorialKinetic: React.FC<BroadcastAudiogramProps> = ({
   captions,
   preset,
   showSafeZone = false,
+  brandOverride,
 }) => {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
-  const palette =
+  const basePalette =
     EDITORIAL_KINETIC_PRESETS[preset] ??
     EDITORIAL_KINETIC_PRESETS["obsidian-gold"];
+  const palette: EditorialPalette = brandOverride
+    ? {
+        ...basePalette,
+        bg: brandOverride.bg ?? basePalette.bg,
+        backdropOverlay: brandOverride.bg
+          ? `linear-gradient(180deg, ${hexToRgba(brandOverride.bg, 0.74)} 0%, ${hexToRgba(brandOverride.bg, 0.89)} 46%, ${hexToRgba(brandOverride.bg, 0.96)} 100%)`
+          : basePalette.backdropOverlay,
+        cardBg: brandOverride.surface
+          ? hexToRgba(brandOverride.surface, 0.86)
+          : basePalette.cardBg,
+        cardBorder: brandOverride.accent
+          ? hexToRgba(brandOverride.accent, 0.34)
+          : basePalette.cardBorder,
+        eyebrow: brandOverride.accent ?? basePalette.eyebrow,
+        title: brandOverride.text ?? basePalette.title,
+        muted: brandOverride.muted ?? basePalette.muted,
+        captionPast: brandOverride.text
+          ? hexToRgba(brandOverride.text, 0.88)
+          : basePalette.captionPast,
+        captionUpcoming: brandOverride.text
+          ? hexToRgba(brandOverride.text, 0.36)
+          : basePalette.captionUpcoming,
+        activePillBg: brandOverride.accent ?? basePalette.activePillBg,
+        activePillText: brandOverride.accent
+          ? pickContrastText(brandOverride.accent)
+          : basePalette.activePillText,
+        activeGlow: brandOverride.accent
+          ? `0 10px 34px ${hexToRgba(brandOverride.accent, 0.38)}`
+          : basePalette.activeGlow,
+        barStart: brandOverride.accent ?? basePalette.barStart,
+        barEnd: brandOverride.text ?? basePalette.barEnd,
+        trackFill: brandOverride.accent ?? basePalette.trackFill,
+      }
+    : basePalette;
+  const primaryFont = resolveBrandFont(
+    brandOverride?.fontStyle,
+    BROADCAST_FONT_SANS,
+  );
+  const showVisualizer = brandOverride?.showVisualizer ?? true;
+  const showProgressBar = brandOverride?.showProgressBar ?? true;
 
   const audioSrc = audioFileName.startsWith("http") || audioFileName.startsWith("/")
     ? audioFileName
@@ -145,7 +190,7 @@ export const EditorialKinetic: React.FC<BroadcastAudiogramProps> = ({
     <AbsoluteFill
       style={{
         backgroundColor: palette.bg,
-        fontFamily: BROADCAST_FONT_SANS,
+        fontFamily: primaryFont,
         overflow: "hidden",
       }}
     >
@@ -189,18 +234,21 @@ export const EditorialKinetic: React.FC<BroadcastAudiogramProps> = ({
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
+            gap: 12,
+            marginBottom: 14,
             opacity: interpolate(frame, [0, 12], [0, 1], {
               extrapolateLeft: "clamp",
               extrapolateRight: "clamp",
             }),
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
             <div
               style={{
-                width: 11,
-                height: 11,
+                width: 10,
+                height: 10,
                 borderRadius: 999,
+                flexShrink: 0,
                 backgroundColor: palette.eyebrow,
                 boxShadow: `0 0 14px ${palette.eyebrow}`,
               }}
@@ -208,25 +256,38 @@ export const EditorialKinetic: React.FC<BroadcastAudiogramProps> = ({
             <span
               style={{
                 fontFamily: BROADCAST_FONT_MONO,
-                fontSize: 20,
+                fontSize: brandOverride?.handle ? 17 : 20,
                 fontWeight: 700,
-                letterSpacing: 3,
+                letterSpacing: brandOverride?.handle ? 2 : 3,
                 color: palette.eyebrow,
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
               }}
             >
               {subtitle.toUpperCase()}
             </span>
           </div>
-          <span
-            style={{
-              fontFamily: BROADCAST_FONT_MONO,
-              fontSize: 20,
-              fontWeight: 600,
-              color: palette.muted,
-            }}
-          >
-            {formatTimecode(currentSeconds)} / {formatTimecode(totalSeconds)}
-          </span>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, flexShrink: 0 }}>
+            <BrandHandleBadge
+              handle={brandOverride?.handle}
+              logoSrc={brandOverride?.logoSrc}
+              accentColor={palette.eyebrow}
+              textColor={palette.title}
+              surfaceColor={palette.cardBg}
+            />
+            <span
+              style={{
+                fontFamily: BROADCAST_FONT_MONO,
+                fontSize: 18,
+                fontWeight: 600,
+                color: palette.muted,
+                whiteSpace: "nowrap",
+              }}
+            >
+              {formatTimecode(currentSeconds)} / {formatTimecode(totalSeconds)}
+            </span>
+          </div>
         </div>
 
         {/* Frosted glass Episode Card */}
@@ -359,54 +420,60 @@ export const EditorialKinetic: React.FC<BroadcastAudiogramProps> = ({
         </Interactive.Div>
 
         {/* Audio-Reactive Multi-Bar Spectrum & Progress */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
-          <div
-            style={{
-              height: 150,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 10,
-              padding: "0 4px",
-            }}
-          >
-            {bands.map((value, i) => {
-              const shaped = Math.min(1, Math.sqrt(Math.max(0, value)) * 1.45);
-              const height = Math.max(14, Math.round(14 + shaped * 128));
-              const barOpacity = 0.45 + 0.55 * shaped;
-              return (
+        {(showVisualizer || showProgressBar) && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
+            {showVisualizer && (
+              <div
+                style={{
+                  height: 150,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 10,
+                  padding: "0 4px",
+                }}
+              >
+                {bands.map((value, i) => {
+                  const shaped = Math.min(1, Math.sqrt(Math.max(0, value)) * 1.45);
+                  const height = Math.max(14, Math.round(14 + shaped * 128));
+                  const barOpacity = 0.45 + 0.55 * shaped;
+                  return (
+                    <div
+                      key={i}
+                      style={{
+                        flex: 1,
+                        height,
+                        borderRadius: 999,
+                        background: `linear-gradient(180deg, ${palette.barStart} 0%, ${palette.barEnd} 100%)`,
+                        opacity: barOpacity,
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            )}
+
+            {showProgressBar && (
+              <div
+                style={{
+                  height: 8,
+                  borderRadius: 999,
+                  backgroundColor: palette.trackBg,
+                  overflow: "hidden",
+                }}
+              >
                 <div
-                  key={i}
                   style={{
-                    flex: 1,
-                    height,
+                    width: `${(progressRatio * 100).toFixed(2)}%`,
+                    height: "100%",
                     borderRadius: 999,
-                    background: `linear-gradient(180deg, ${palette.barStart} 0%, ${palette.barEnd} 100%)`,
-                    opacity: barOpacity,
+                    backgroundColor: palette.trackFill,
                   }}
                 />
-              );
-            })}
+              </div>
+            )}
           </div>
-
-          <div
-            style={{
-              height: 8,
-              borderRadius: 999,
-              backgroundColor: palette.trackBg,
-              overflow: "hidden",
-            }}
-          >
-            <div
-              style={{
-                width: `${(progressRatio * 100).toFixed(2)}%`,
-                height: "100%",
-                borderRadius: 999,
-                backgroundColor: palette.trackFill,
-              }}
-            />
-          </div>
-        </div>
+        )}
       </div>
 
       {showSafeZone && <SafeZoneOverlay />}

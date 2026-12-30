@@ -6,10 +6,16 @@ import { EditorialKinetic } from "../../templates/broadcast/EditorialKinetic";
 import { QuoteCinema } from "../../templates/broadcast/QuoteCinema";
 import { WaveRibbon } from "../../templates/broadcast/WaveRibbon";
 import { classicDefaults } from "../../templates/catalog.mjs";
-import { studioApi, type TemplateInfo } from "../api";
+import {
+  brandKitToOverride,
+  studioApi,
+  type StudioBrandKit,
+  type TemplateInfo,
+} from "../api";
 
 type Props = {
   templates: TemplateInfo[];
+  brandKits: StudioBrandKit[];
   sampleCaptions: Caption[];
   initialTitle?: string;
   initialSubtitle?: string;
@@ -21,6 +27,7 @@ type Props = {
 
 export const PlaygroundView: React.FC<Props> = ({
   templates,
+  brandKits,
   sampleCaptions,
   initialTitle,
   initialSubtitle,
@@ -31,6 +38,7 @@ export const PlaygroundView: React.FC<Props> = ({
 }) => {
   const [templateId, setTemplateId] = useState("editorial-kinetic");
   const [variationId, setVariationId] = useState("obsidian-gold");
+  const [brandKitId, setBrandKitId] = useState<string>("");
   const [title, setTitle] = useState(
     initialTitle ?? "Ep 550 - Supper Club × Remotion React",
   );
@@ -63,6 +71,13 @@ export const PlaygroundView: React.FC<Props> = ({
     }
   }, [selectedVariation?.compositionId]);
 
+  const selectedBrandKit =
+    brandKits.find((k) => k.brandKitId === brandKitId) ?? null;
+  const brandOverride = useMemo(
+    () => brandKitToOverride(selectedBrandKit),
+    [selectedBrandKit],
+  );
+
   const inputProps = useMemo(() => {
     if (selectedVariation?.compositionId === "AudiogramBasic") {
       return {
@@ -83,6 +98,7 @@ export const PlaygroundView: React.FC<Props> = ({
       captions: sampleCaptions,
       preset: selectedVariation?.preset ?? "obsidian-gold",
       showSafeZone,
+      ...(brandOverride ? { brandOverride } : {}),
     };
   }, [
     selectedVariation?.compositionId,
@@ -93,6 +109,7 @@ export const PlaygroundView: React.FC<Props> = ({
     coverUrl,
     sampleCaptions,
     showSafeZone,
+    brandOverride,
   ]);
 
   const toggleMatrixChoice = (key: string) => {
@@ -112,6 +129,7 @@ export const PlaygroundView: React.FC<Props> = ({
         variationId: selectedVariation.id,
         title,
         durationSeconds,
+        brandKitId: brandKitId || null,
       });
       onToast(
         `Queued live render: ${selectedTemplate.label} (${selectedVariation.label}).`,
@@ -137,6 +155,7 @@ export const PlaygroundView: React.FC<Props> = ({
         title,
         selections,
         durationSeconds,
+        brandKitId: brandKitId || null,
       });
       onToast(
         `Launched A/B Matrix Render (${selections.length} variations) — watch SSE feed.`,
@@ -252,6 +271,35 @@ export const PlaygroundView: React.FC<Props> = ({
               <span>Live Copy &amp; Render Export</span>
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <div>
+                <div className="field-label">
+                  <span>Apply Saved Brand Kit</span>
+                  <span style={{ fontFamily: "var(--font-mono)", fontSize: 11 }}>
+                    {brandKits.length} saved
+                  </span>
+                </div>
+                <select
+                  className="select"
+                  data-testid="playground-brand-kit-select"
+                  value={brandKitId}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    setBrandKitId(id);
+                    const kit = brandKits.find((k) => k.brandKitId === id);
+                    if (kit) {
+                      setTemplateId(kit.defaultTemplateSelection.templateId);
+                      setVariationId(kit.defaultTemplateSelection.variationId);
+                    }
+                  }}
+                >
+                  <option value="">Template Default Palette</option>
+                  {brandKits.map((k) => (
+                    <option key={k.brandKitId} value={k.brandKitId}>
+                      {k.name} ({k.handle || k.fontStyle})
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div>
                 <div className="field-label">
                   <span>Episode / Clip Title</span>

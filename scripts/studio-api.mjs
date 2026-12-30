@@ -26,6 +26,13 @@ import {
 } from "./media-qa.mjs";
 import { resolveStorageConfig } from "./storage-config.mjs";
 import {
+  MAX_LOGO_BYTES,
+  createStudioBrandKitStore,
+  toBrandOverrideProps,
+  validateBrandKitInput,
+  validateLogoUpload,
+} from "./studio-brand-kits.mjs";
+import {
   MAX_UPLOAD_BYTES,
   buildTimedCaptions,
   computeWaveformPeaks,
@@ -155,6 +162,8 @@ export const streamFileWithRange = async (
  *   resolved: ReturnType<typeof resolveTemplateSelection>,
  *   title: string,
  *   durationSeconds: number,
+ *   brandTheme?: Record<string, any> | null,
+ *   brandLogoPath?: string | null,
  *   onProgress?: (stage: string, detail: string) => void,
  * }} params
  */
@@ -164,6 +173,8 @@ const defaultRenderSample = async ({
   resolved,
   title,
   durationSeconds,
+  brandTheme = null,
+  brandLogoPath = null,
   onProgress,
 }) => {
   const treatment = treatmentRegistry.get(
@@ -183,40 +194,67 @@ const defaultRenderSample = async ({
   const tmpDir = join(artifactRoot, ".studio-tmp");
   const rawOutputPath = join(tmpDir, `${slug}.mp4`);
   const propsFile = join(tmpDir, `${slug}.props.json`);
+  let logoStageAbsDir = null;
   await mkdir(tmpDir, { recursive: true, mode: 0o700 });
-  await writeFile(propsFile, `${JSON.stringify(props, null, 2)}\n`);
 
-  const frames = Math.max(30, Math.min(300, Math.round(durationSeconds * 30)));
-  onProgress?.("rendering", `Rendering ${resolved.compositionId} (${frames} frames)`);
+  try {
+    if (brandTheme && resolved.compositionId !== "AudiogramBasic") {
+      let stagedLogoSrc = brandTheme.logoSrc;
+      if (brandLogoPath && existsSync(brandLogoPath)) {
+        const logoStageRel = `generated/studio-logo-${randomUUID().slice(0, 10)}`;
+        logoStageAbsDir = join(projectRoot, "public", logoStageRel);
+        await mkdir(logoStageAbsDir, { recursive: true });
+        const logoExt = extname(brandLogoPath).toLowerCase() || ".png";
+        const logoFile = `brand-logo${logoExt}`;
+        await copyFile(brandLogoPath, join(logoStageAbsDir, logoFile));
+        stagedLogoSrc = `${logoStageRel}/${logoFile}`;
+      }
+      props.brandOverride = {
+        ...brandTheme,
+        ...(stagedLogoSrc ? { logoSrc: stagedLogoSrc } : {}),
+      };
+    }
 
-  const remotionBin = join(projectRoot, "node_modules/.bin/remotion");
-  await execFileAsync(
-    remotionBin,
-    [
-      "render",
-      "src/index.ts",
-      resolved.compositionId,
-      rawOutputPath,
-      `--props=${propsFile}`,
-      `--frames=0-${frames - 1}`,
-      "--codec=h264",
-      "--log=error",
-    ],
-    { cwd: projectRoot, maxBuffer: 16 * 1024 * 1024 },
-  );
-  const artifactHash = await hashArtifactFile(rawOutputPath);
-  const artifactRelativePath = await storeArtifact({
-    projectRoot,
-    videoPath: rawOutputPath,
-    artifactRoot,
-    expectedHash: artifactHash,
-  });
-  return {
-    artifactRelativePath,
-    artifactHash,
-    treatmentId: resolved.treatment.id,
-    treatmentVersion: resolved.treatment.version,
-  };
+    await writeFile(propsFile, `${JSON.stringify(props, null, 2)}\n`);
+
+    const frames = Math.max(30, Math.min(300, Math.round(durationSeconds * 30)));
+    onProgress?.("rendering", `Rendering ${resolved.compositionId} (${frames} frames)`);
+
+    const remotionBin = join(projectRoot, "node_modules/.bin/remotion");
+    await execFileAsync(
+      remotionBin,
+      [
+        "render",
+        "src/index.ts",
+        resolved.compositionId,
+        rawOutputPath,
+        `--props=${propsFile}`,
+        `--frames=0-${frames - 1}`,
+        "--codec=h264",
+        "--log=error",
+      ],
+      { cwd: projectRoot, maxBuffer: 16 * 1024 * 1024 },
+    );
+    const artifactHash = await hashArtifactFile(rawOutputPath);
+    const artifactRelativePath = await storeArtifact({
+      projectRoot,
+      videoPath: rawOutputPath,
+      artifactRoot,
+      expectedHash: artifactHash,
+    });
+    return {
+      artifactRelativePath,
+      artifactHash,
+      treatmentId: resolved.treatment.id,
+      treatmentVersion: resolved.treatment.version,
+    };
+  } finally {
+    if (logoStageAbsDir) {
+      await rm(logoStageAbsDir, { recursive: true, force: true }).catch(
+        () => undefined,
+      );
+    }
+  }
 };
 
 /**
@@ -368,6 +406,7 @@ const defaultRunYouTubeJob = async ({
  *   ledger: any,
  *   candidateDbPath?: string,
  *   projectsDbPath?: string,
+ *   brandKitsDbPath?: string,
  *   jobsDbPath?: string,
  *   diagnosticsRoot?: string,
  *   studioPublicRoot?: string,
@@ -384,6 +423,7 @@ export const createStudioHandler = ({
   ledger,
   candidateDbPath = undefined,
   projectsDbPath = undefined,
+  brandKitsDbPath = undefined,
   jobsDbPath = undefined,
   diagnosticsRoot = undefined,
   studioPublicRoot = join(projectRoot, "public/studio"),
@@ -399,6 +439,8 @@ export const createStudioHandler = ({
     join(effectiveDataRoot, "candidate-reviews.sqlite");
   const effectiveProjectsDb =
     projectsDbPath ?? join(effectiveDataRoot, "studio-projects.sqlite");
+  const effectiveBrandKitsDb =
+    brandKitsDbPath ?? join(effectiveDataRoot, "studio-brand-kits.sqlite");
   const effectiveJobsDb =
     jobsDbPath ??
     process.env.AUDIOGRAM_DEBUG_JOBS_DB_PATH ??
@@ -434,6 +476,43 @@ export const createStudioHandler = ({
     } finally {
       store.close();
     }
+  };
+
+  const withBrandKitStore = (fn) => {
+    const store = createStudioBrandKitStore(effectiveBrandKitsDb);
+    try {
+      return fn(store);
+    } finally {
+      store.close();
+    }
+  };
+
+  const toPublicBrandKitView = (kit) => ({
+    brandKitId: kit.brandKitId,
+    name: kit.name,
+    palette: kit.palette,
+    fontStyle: kit.fontStyle,
+    handle: kit.handle ?? "",
+    showProgressBar: kit.showProgressBar ?? true,
+    showVisualizer: kit.showVisualizer ?? true,
+    defaultTemplateSelection: kit.defaultTemplateSelection,
+    logoUrl: kit.logoPath
+      ? `/api/studio/brand-kits/${encodeURIComponent(kit.brandKitId)}/logo?v=${encodeURIComponent(kit.updatedAt ?? "")}`
+      : null,
+    createdAt: kit.createdAt,
+    updatedAt: kit.updatedAt,
+  });
+
+  const resolveBrandThemeForRender = (brandKitId) => {
+    if (!brandKitId || !existsSync(effectiveBrandKitsDb)) {
+      return { brandTheme: null, brandLogoPath: null };
+    }
+    const kit = withBrandKitStore((store) => store.get(brandKitId));
+    if (!kit) return { brandTheme: null, brandLogoPath: null };
+    return {
+      brandTheme: toBrandOverrideProps(kit),
+      brandLogoPath: kit.logoPath ?? null,
+    };
   };
 
   const toPublicProjectView = (project) => ({
@@ -548,6 +627,7 @@ export const createStudioHandler = ({
    *   accountId: string,
    *   durationSeconds: number,
    *   sourceItemId?: string | null,
+   *   brandKitId?: string | null,
    * }} config
    */
   const startRenderJob = ({
@@ -558,7 +638,9 @@ export const createStudioHandler = ({
     accountId,
     durationSeconds,
     sourceItemId = null,
+    brandKitId = null,
   }) => {
+    const { brandTheme, brandLogoPath } = resolveBrandThemeForRender(brandKitId);
     const job = {
       jobId: randomUUID(),
       kind,
@@ -598,6 +680,8 @@ export const createStudioHandler = ({
             resolved,
             title: variationTitle,
             durationSeconds,
+            brandTheme,
+            brandLogoPath,
             onProgress: (stage, message) => {
               job.stage = stage;
               job.message = message;
@@ -745,6 +829,9 @@ export const createStudioHandler = ({
       const projectCount = existsSync(effectiveProjectsDb)
         ? withProjectStore((store) => store.list().length)
         : 0;
+      const brandKitCount = existsSync(effectiveBrandKitsDb)
+        ? withBrandKitStore((store) => store.list().length)
+        : 0;
       json(response, 200, {
         queue: { total: queue.length, byState },
         templates: {
@@ -753,6 +840,7 @@ export const createStudioHandler = ({
           sceneBlockCount: listSceneBlocks().length,
         },
         projects: { total: projectCount },
+        brandKits: { total: brandKitCount },
         candidates: {
           available: candidatesResult.available,
           total: reviews.length,
@@ -767,6 +855,123 @@ export const createStudioHandler = ({
         },
         offlineSafe: process.env.AUDIOGRAM_VERIFY_OFFLINE === "1",
       });
+      return true;
+    }
+
+    // Custom Brand Kits CRUD + Logo Upload/Streaming
+    if (request.method === "GET" && pathname === "/api/studio/brand-kits") {
+      const brandKits = existsSync(effectiveBrandKitsDb)
+        ? withBrandKitStore((store) => store.list().map(toPublicBrandKitView))
+        : [];
+      json(response, 200, { brandKits });
+      return true;
+    }
+
+    if (request.method === "POST" && pathname === "/api/studio/brand-kits") {
+      const body = await readJson(request);
+      const record = validateBrandKitInput(body, null);
+      const saved = withBrandKitStore((store) => store.save(record));
+      broadcast("brand-kits.updated", { brandKitId: saved.brandKitId });
+      json(response, 201, { brandKit: toPublicBrandKitView(saved) });
+      return true;
+    }
+
+    if (
+      (request.method === "PUT" || request.method === "PATCH") &&
+      parts.length === 4 &&
+      parts[2] === "brand-kits"
+    ) {
+      const brandKitId = parts[3];
+      const existing = existsSync(effectiveBrandKitsDb)
+        ? withBrandKitStore((store) => store.get(brandKitId))
+        : null;
+      if (!existing) {
+        json(response, 404, { error: "Brand kit not found" });
+        return true;
+      }
+      const body = await readJson(request);
+      const updated = validateBrandKitInput(body, existing);
+      const saved = withBrandKitStore((store) => store.save(updated));
+      broadcast("brand-kits.updated", { brandKitId: saved.brandKitId });
+      json(response, 200, { brandKit: toPublicBrandKitView(saved) });
+      return true;
+    }
+
+    if (
+      request.method === "DELETE" &&
+      parts.length === 4 &&
+      parts[2] === "brand-kits"
+    ) {
+      const brandKitId = parts[3];
+      const deleted = existsSync(effectiveBrandKitsDb)
+        ? withBrandKitStore((store) => store.delete(brandKitId))
+        : false;
+      if (!deleted) {
+        json(response, 404, { error: "Brand kit not found" });
+        return true;
+      }
+      await rm(join(effectiveDataRoot, "studio-brand-kits", brandKitId), {
+        recursive: true,
+        force: true,
+      }).catch(() => undefined);
+      broadcast("brand-kits.updated", { brandKitId, deleted: true });
+      json(response, 200, { deleted: true, brandKitId });
+      return true;
+    }
+
+    if (
+      request.method === "POST" &&
+      parts.length === 5 &&
+      parts[2] === "brand-kits" &&
+      parts[4] === "logo"
+    ) {
+      const brandKitId = parts[3];
+      const existing = existsSync(effectiveBrandKitsDb)
+        ? withBrandKitStore((store) => store.get(brandKitId))
+        : null;
+      if (!existing) {
+        json(response, 404, { error: "Brand kit not found" });
+        return true;
+      }
+      const body = await readJson(request, Math.ceil(MAX_LOGO_BYTES * 1.45));
+      if (typeof body.base64Data !== "string" || !body.base64Data.trim()) {
+        json(response, 400, { error: "base64Data is required" });
+        return true;
+      }
+      const binary = Buffer.from(body.base64Data, "base64");
+      const { ext, mime } = validateLogoUpload(body.filename, binary);
+      const logoDir = join(effectiveDataRoot, "studio-brand-kits", brandKitId);
+      await mkdir(logoDir, { recursive: true, mode: 0o700 });
+      const logoPath = join(logoDir, `logo${ext}`);
+      await writeFile(logoPath, binary, { mode: 0o600 });
+      const saved = withBrandKitStore((store) =>
+        store.save({ ...existing, logoPath, logoMime: mime }),
+      );
+      broadcast("brand-kits.updated", { brandKitId: saved.brandKitId });
+      json(response, 200, { brandKit: toPublicBrandKitView(saved) });
+      return true;
+    }
+
+    if (
+      request.method === "GET" &&
+      parts.length === 5 &&
+      parts[2] === "brand-kits" &&
+      parts[4] === "logo"
+    ) {
+      const brandKitId = parts[3];
+      const kit = existsSync(effectiveBrandKitsDb)
+        ? withBrandKitStore((store) => store.get(brandKitId))
+        : null;
+      if (!kit || !kit.logoPath || !existsSync(kit.logoPath)) {
+        json(response, 404, { error: "Brand kit logo not found" });
+        return true;
+      }
+      await streamFileWithRange(
+        request,
+        response,
+        kit.logoPath,
+        kit.logoMime ?? "image/png",
+      );
       return true;
     }
 
@@ -1031,6 +1236,11 @@ export const createStudioHandler = ({
       if (studioJobs.length > 40) studioJobs.length = 40;
       broadcast("job.updated", { job });
 
+      const resolvedBrandKitId =
+        body.brandKitId !== undefined ? body.brandKitId : project.brandKitId;
+      const { brandTheme, brandLogoPath } =
+        resolveBrandThemeForRender(resolvedBrandKitId);
+
       void (async () => {
         try {
           const rendered = await renderProjectImpl({
@@ -1038,6 +1248,8 @@ export const createStudioHandler = ({
             artifactRoot,
             project: { ...project, title },
             resolved,
+            brandTheme,
+            brandLogoPath,
             onProgress: (stage, message) => {
               job.stage = stage;
               job.message = message;
@@ -1525,6 +1737,10 @@ export const createStudioHandler = ({
             ? body.accountId.trim()
             : "studio-local",
         durationSeconds,
+        brandKitId:
+          typeof body.brandKitId === "string" && body.brandKitId.trim()
+            ? body.brandKitId.trim()
+            : null,
       });
       json(response, 202, { job });
       return true;
@@ -1574,6 +1790,10 @@ export const createStudioHandler = ({
             ? body.accountId.trim()
             : "studio-local",
         durationSeconds,
+        brandKitId:
+          typeof body.brandKitId === "string" && body.brandKitId.trim()
+            ? body.brandKitId.trim()
+            : null,
       });
       json(response, 202, { job });
       return true;

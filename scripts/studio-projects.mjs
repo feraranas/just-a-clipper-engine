@@ -356,6 +356,7 @@ export const createStudioProjectStore = (dbPath) => {
  *   project: Record<string, any>,
  *   resolved: { selection: any, treatment: { id: string, version: string }, compositionId: string },
  *   brandTheme?: Record<string, any> | null,
+ *   brandLogoPath?: string | null,
  *   onProgress?: (stage: string, detail: string) => void,
  * }} params
  */
@@ -365,6 +366,7 @@ export const renderStudioProject = async ({
   project,
   resolved,
   brandTheme = null,
+  brandLogoPath = null,
   onProgress,
 }) => {
   const treatment = treatmentRegistry.get(
@@ -433,7 +435,17 @@ export const renderStudioProject = async ({
       props.subtitle = project.subtitle;
     }
     if (brandTheme && resolved.compositionId !== "AudiogramBasic") {
-      props.brandOverride = brandTheme;
+      let stagedLogoSrc = brandTheme.logoSrc;
+      if (brandLogoPath && existsSync(brandLogoPath)) {
+        const logoExt = extname(brandLogoPath).toLowerCase() || ".png";
+        const stagedLogoFile = `brand-logo${logoExt}`;
+        await copyFile(brandLogoPath, join(stageAbsDir, stagedLogoFile));
+        stagedLogoSrc = `${stageRelDir}/${stagedLogoFile}`;
+      }
+      props.brandOverride = {
+        ...brandTheme,
+        ...(stagedLogoSrc ? { logoSrc: stagedLogoSrc } : {}),
+      };
     }
 
     const propsFile = join(tmpDir, `${stageSlug}.props.json`);

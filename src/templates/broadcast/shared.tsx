@@ -1,7 +1,7 @@
 import type { Caption } from "@remotion/captions";
 import { useWindowedAudioData, visualizeAudio } from "@remotion/media-utils";
 import React from "react";
-import { useCurrentFrame, useVideoConfig } from "remotion";
+import { Img, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { z } from "zod";
 
 export const IG_REELS_SAFE_ZONE = Object.freeze({
@@ -20,6 +20,132 @@ export const BROADCAST_FONT_SERIF =
 export const BROADCAST_FONT_MONO =
   '"SF Mono", "JetBrains Mono", ui-monospace, Menlo, Monaco, Consolas, monospace';
 
+export const brandOverrideSchema = z.object({
+  bg: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional(),
+  surface: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional(),
+  accent: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional(),
+  text: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional(),
+  muted: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional(),
+  fontStyle: z.enum(["sans", "serif", "mono"]).optional(),
+  handle: z.string().max(40).optional(),
+  showProgressBar: z.boolean().optional(),
+  showVisualizer: z.boolean().optional(),
+  logoSrc: z.string().optional(),
+});
+
+export type BrandOverride = z.infer<typeof brandOverrideSchema>;
+
+export const hexToRgba = (hex: string, alpha: number): string => {
+  const clean = hex.replace(/^#/, "");
+  if (clean.length !== 6) return `rgba(255, 255, 255, ${alpha})`;
+  const r = Number.parseInt(clean.slice(0, 2), 16);
+  const g = Number.parseInt(clean.slice(2, 4), 16);
+  const b = Number.parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+};
+
+export const pickContrastText = (hex: string): string => {
+  const clean = hex.replace(/^#/, "");
+  if (clean.length !== 6) return "#111318";
+  const r = Number.parseInt(clean.slice(0, 2), 16) / 255;
+  const g = Number.parseInt(clean.slice(2, 4), 16) / 255;
+  const b = Number.parseInt(clean.slice(4, 6), 16) / 255;
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return luminance > 0.52 ? "#101218" : "#ffffff";
+};
+
+export const resolveBrandFont = (
+  fontStyle: BrandOverride["fontStyle"] | undefined,
+  fallback: string,
+): string => {
+  switch (fontStyle) {
+    case "sans":
+      return BROADCAST_FONT_SANS;
+    case "serif":
+      return BROADCAST_FONT_SERIF;
+    case "mono":
+      return BROADCAST_FONT_MONO;
+    default:
+      return fallback;
+  }
+};
+
+export const resolveMediaUrl = (fileOrUrl: string): string =>
+  fileOrUrl.startsWith("http") ||
+  fileOrUrl.startsWith("/") ||
+  fileOrUrl.startsWith("data:")
+    ? fileOrUrl
+    : staticFile(fileOrUrl);
+
+export const BrandHandleBadge: React.FC<{
+  handle?: string;
+  logoSrc?: string;
+  accentColor: string;
+  textColor: string;
+  surfaceColor: string;
+}> = ({ handle, logoSrc, accentColor, textColor, surfaceColor }) => {
+  const trimmedHandle = (handle ?? "").trim();
+  if (!trimmedHandle && !logoSrc) return null;
+  const resolvedLogo = logoSrc ? resolveMediaUrl(logoSrc) : null;
+  return (
+    <div
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 8,
+        padding: "5px 12px",
+        borderRadius: 999,
+        background: surfaceColor,
+        border: `1.5px solid ${hexToRgba(accentColor, 0.45)}`,
+        maxWidth: "100%",
+        flexShrink: 0,
+      }}
+    >
+      {resolvedLogo && (
+        <Img
+          src={resolvedLogo}
+          style={{
+            width: 24,
+            height: 24,
+            borderRadius: 6,
+            objectFit: "cover",
+            flexShrink: 0,
+          }}
+        />
+      )}
+      {trimmedHandle && (
+        <span
+          style={{
+            fontFamily: BROADCAST_FONT_MONO,
+            fontSize: 17,
+            fontWeight: 700,
+            letterSpacing: 0.4,
+            color: textColor,
+            whiteSpace: "nowrap",
+          }}
+        >
+          {trimmedHandle.startsWith("@") ? trimmedHandle : `@${trimmedHandle}`}
+        </span>
+      )}
+    </div>
+  );
+};
+
 export const broadcastAudiogramSchema = z.object({
   title: z.string().min(1),
   subtitle: z.string().optional(),
@@ -33,6 +159,7 @@ export const broadcastAudiogramSchema = z.object({
   captions: z.custom<Caption[]>().nullable(),
   preset: z.string().min(1),
   showSafeZone: z.boolean().optional(),
+  brandOverride: brandOverrideSchema.optional(),
 });
 
 export type BroadcastAudiogramProps = z.infer<typeof broadcastAudiogramSchema>;
