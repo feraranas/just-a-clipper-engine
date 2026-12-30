@@ -60,10 +60,13 @@ const errorStatus = (error) =>
  *   debugPublicRoot?: string,
  *   studioPublicRoot?: string,
  *   candidateDbPath?: string,
+ *   projectsDbPath?: string,
  *   jobsDbPath?: string,
  *   diagnosticsRoot?: string,
  *   renderSampleImpl?: any,
+ *   renderProjectImpl?: any,
  *   normalizeAudioImpl?: any,
+ *   runYouTubeJobImpl?: any,
  * }} options
  */
 export const createPublishingServer = ({
@@ -77,10 +80,13 @@ export const createPublishingServer = ({
   debugPublicRoot = join(projectRoot, "public/job-debug"),
   studioPublicRoot = join(projectRoot, "public/studio"),
   candidateDbPath = undefined,
+  projectsDbPath = undefined,
   jobsDbPath = undefined,
   diagnosticsRoot = undefined,
   renderSampleImpl = undefined,
+  renderProjectImpl = undefined,
   normalizeAudioImpl = undefined,
+  runYouTubeJobImpl = undefined,
 }) => {
   if (!ledger) throw new Error("ledger is required");
   const diagnostics = debugReader ?? createJobDebugReader({
@@ -102,11 +108,14 @@ export const createPublishingServer = ({
     artifactRoot,
     ledger,
     candidateDbPath,
+    projectsDbPath,
     jobsDbPath,
     diagnosticsRoot,
     studioPublicRoot,
     ...(renderSampleImpl ? { renderSampleImpl } : {}),
+    ...(renderProjectImpl ? { renderProjectImpl } : {}),
     ...(normalizeAudioImpl ? { normalizeAudioImpl } : {}),
+    ...(runYouTubeJobImpl ? { runYouTubeJobImpl } : {}),
   });
   const server = createServer(async (request, response) => {
     try {
@@ -186,7 +195,8 @@ export const createPublishingServer = ({
     } catch (error) {
       return json(
         response,
-        error.code === "ARTIFACT_UNAVAILABLE" ? 404 : errorStatus(error),
+        error.statusCode ??
+          (error.code === "ARTIFACT_UNAVAILABLE" ? 404 : errorStatus(error)),
         {
           error: error.message,
           ...(error.code === "ARTIFACT_UNAVAILABLE"

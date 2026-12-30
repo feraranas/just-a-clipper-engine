@@ -204,6 +204,22 @@ try {
   await new Promise((r) => setTimeout(r, 350));
   await captureScreenshot("01-theater-qa.png");
 
+  // 1b. Create Studio (YouTube URL intake + Local Media Drop-In + Studio Projects)
+  await evaluate(`document.querySelector('[data-testid="nav-create"]')?.click()`);
+  await waitFor(`Boolean(document.querySelector('[data-testid="youtube-intake-deck"]'))`);
+  await waitFor(`document.querySelectorAll('[data-testid^="studio-project-card-"]').length >= 1`);
+  await evaluate(`(() => {
+    const input = document.querySelector('[data-testid="youtube-url-input"]');
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    setter.call(input, 'https://youtu.be/dQw4w9WgXcQ');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await waitFor(`document.querySelector('[data-testid="youtube-intake-deck"]')?.textContent?.includes('dQw4w9WgXcQ')`);
+  await evaluate(`document.querySelector('[data-testid="create-sample-project-btn"]')?.click()`);
+  await waitFor(`document.querySelectorAll('[data-testid^="studio-project-card-"]').length >= 2`);
+  await new Promise((r) => setTimeout(r, 250));
+  await captureScreenshot("00-create-studio.png");
+
   // 2. Live @remotion/player Broadcast Template Playground
   await evaluate(`document.querySelector('[data-testid="nav-playground"]')?.click()`);
   await waitFor(`Boolean(document.querySelector('[data-testid="live-remotion-player"]'))`);
@@ -253,9 +269,10 @@ try {
   assert.deepEqual(errors, [], `Browser errors detected: ${errors.join("; ")}`);
   const summary = {
     passed: true,
-    viewsVerified: 6,
+    viewsVerified: 7,
     realVideos: renderRealVideos,
     screenshots: [
+      "00-create-studio.png",
       "01-theater-qa.png",
       "02-playground-editorial.png",
       "02b-playground-quote-cinema.png",

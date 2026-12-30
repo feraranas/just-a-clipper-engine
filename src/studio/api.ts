@@ -107,6 +107,7 @@ export type SceneBlockInfo = {
 export type StudioOverview = {
   queue: { total: number; byState: Record<string, number> };
   templates: { count: number; variationCount: number; sceneBlockCount: number };
+  projects?: { total: number };
   candidates: {
     available: boolean;
     total: number;
@@ -115,6 +116,29 @@ export type StudioOverview = {
   };
   studioJobs: { total: number; running: number };
   offlineSafe: boolean;
+};
+
+export type StudioProject = {
+  projectId: string;
+  title: string;
+  subtitle: string;
+  sourceKind: "upload" | "sample";
+  originalFilename: string;
+  durationSeconds: number;
+  trimStartSeconds: number;
+  trimEndSeconds: number;
+  waveformPeaks: number[];
+  captions: Caption[];
+  templateSelection: {
+    templateId: string;
+    templateVersion: string;
+    variationId: string;
+  };
+  brandKitId: string | null;
+  audioUrl: string;
+  coverUrl: string;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type CandidateEntry = {
@@ -172,7 +196,13 @@ export type ExplainerStoryboard = {
 
 export type StudioJob = {
   jobId: string;
-  kind: "render-sample" | "rerender" | "render-matrix" | "normalize-audio";
+  kind:
+    | "render-sample"
+    | "rerender"
+    | "render-matrix"
+    | "normalize-audio"
+    | "render-project"
+    | "youtube-url";
   status: "running" | "completed" | "failed";
   stage: string;
   message: string;
@@ -342,6 +372,43 @@ export const studioApi = {
       method: "POST",
       body,
     }),
+  launchYouTubeUrl: (body: {
+    url: string;
+    mode: "direct-render" | "candidate-review";
+    selector: "transcript-llm" | "youtube-heatmap";
+    templateId: string;
+    variationId: string;
+  }) =>
+    requestJson<{ job: StudioJob; source: { videoId: string; sourceUrl: string } }>(
+      "/api/studio/jobs/youtube-url",
+      { method: "POST", body },
+    ),
+  getProjects: () =>
+    requestJson<{ projects: StudioProject[] }>("/api/studio/projects"),
+  createSampleProject: (body?: { title?: string; subtitle?: string }) =>
+    requestJson<{ project: StudioProject }>("/api/studio/projects/from-sample", {
+      method: "POST",
+      body: body ?? {},
+    }),
+  uploadProjectMedia: (body: {
+    filename: string;
+    base64Data: string;
+    title: string;
+    subtitle?: string;
+    transcript?: string;
+  }) =>
+    requestJson<{ project: StudioProject }>("/api/studio/projects/upload", {
+      method: "POST",
+      body,
+    }),
+  renderProject: (
+    projectId: string,
+    body: { templateId: string; variationId: string; title?: string },
+  ) =>
+    requestJson<{ job: StudioJob }>(
+      `/api/studio/projects/${encodeURIComponent(projectId)}/render`,
+      { method: "POST", body },
+    ),
   getDebugJobs: async (): Promise<DebugJobSummary[]> => {
     try {
       const data = await requestJson<{ jobs?: DebugJobSummary[] }>(
