@@ -7,11 +7,13 @@ import {
   type ExplainerStoryboard,
   type PublishingItem,
   type SceneBlockInfo,
+  type StudioBrandKit,
   type StudioJob,
   type StudioOverview,
   type StudioProject,
   type TemplateInfo,
 } from "./api";
+import { BrandKitsView } from "./components/BrandKitsView";
 import { CandidatesView } from "./components/CandidatesView";
 import { CompareView } from "./components/CompareView";
 import { CreateView } from "./components/CreateView";
@@ -26,6 +28,7 @@ type TabId =
   | "editor"
   | "theater"
   | "playground"
+  | "brand-kits"
   | "compare"
   | "candidates"
   | "explainer"
@@ -48,6 +51,7 @@ export const App: React.FC = () => {
   const [studioJobs, setStudioJobs] = useState<StudioJob[]>([]);
   const [debugJobs, setDebugJobs] = useState<DebugJobSummary[]>([]);
   const [projects, setProjects] = useState<StudioProject[]>([]);
+  const [brandKits, setBrandKits] = useState<StudioBrandKit[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
     null,
   );
@@ -81,6 +85,7 @@ export const App: React.FC = () => {
       jobsRes,
       dbgRes,
       projRes,
+      kitsRes,
     ] = await Promise.all([
       studioApi.getOverview().catch(() => null),
       studioApi.getQueue().catch(() => ({ items: [] })),
@@ -93,6 +98,7 @@ export const App: React.FC = () => {
       studioApi.getStudioJobs().catch(() => ({ jobs: [] })),
       studioApi.getDebugJobs().catch(() => []),
       studioApi.getProjects().catch(() => ({ projects: [] })),
+      studioApi.getBrandKits().catch(() => ({ brandKits: [] })),
     ]);
 
     if (overviewRes) setOverview(overviewRes);
@@ -116,6 +122,7 @@ export const App: React.FC = () => {
     setStudioJobs(jobsRes.jobs);
     setDebugJobs(dbgRes);
     setProjects(projRes.projects);
+    setBrandKits(kitsRes.brandKits);
     if (projRes.projects.length > 0) {
       setSelectedProjectId((prev) =>
         prev && projRes.projects.some((p) => p.projectId === prev)
@@ -160,6 +167,9 @@ export const App: React.FC = () => {
     source.addEventListener("projects.updated", () => {
       void refreshAll();
     });
+    source.addEventListener("brand-kits.updated", () => {
+      void refreshAll();
+    });
     source.onerror = () => setSseConnected(false);
     return () => source.close();
   }, [refreshAll, pushToast]);
@@ -174,6 +184,11 @@ export const App: React.FC = () => {
       id: "playground",
       label: "Template Playground",
       badge: overview?.templates.variationCount ?? 8,
+    },
+    {
+      id: "brand-kits",
+      label: "Brand Kits",
+      badge: brandKits.length,
     },
     { id: "compare", label: "A/B Compare Lab" },
     {
@@ -295,6 +310,7 @@ export const App: React.FC = () => {
           <EditorView
             projects={projects}
             templates={templates}
+            brandKits={brandKits}
             selectedProjectId={selectedProjectId}
             onSelectProjectId={setSelectedProjectId}
             onRefresh={refreshAll}
@@ -317,6 +333,7 @@ export const App: React.FC = () => {
         {tab === "playground" && (
           <PlaygroundView
             templates={templates}
+            brandKits={brandKits}
             sampleCaptions={
               activePlaygroundProject?.captions ?? sampleCaptions
             }
@@ -326,6 +343,16 @@ export const App: React.FC = () => {
             coverUrl={activePlaygroundProject?.coverUrl}
             onToast={pushToast}
             onJobStarted={() => setTab("jobs")}
+          />
+        )}
+        {tab === "brand-kits" && (
+          <BrandKitsView
+            brandKits={brandKits}
+            templates={templates}
+            sampleCaptions={sampleCaptions}
+            onRefresh={refreshAll}
+            onJobStarted={() => setTab("jobs")}
+            onToast={pushToast}
           />
         )}
         {tab === "compare" && (

@@ -716,6 +716,13 @@ select {
   align-items: start;
 }
 
+.brand-kits-grid {
+  display: grid;
+  grid-template-columns: 240px 1fr 354px;
+  gap: 18px;
+  align-items: start;
+}
+
 .waveform-stage {
   border-radius: 12px;
   background: var(--bg-input);
@@ -855,6 +862,7 @@ select {
   .theater-grid,
   .explainer-grid,
   .editor-grid,
+  .brand-kits-grid,
   .playground-grid,
   .compare-grid {
     grid-template-columns: 1fr;

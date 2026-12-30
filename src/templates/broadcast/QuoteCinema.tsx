@@ -14,13 +14,16 @@ import {
   BROADCAST_FONT_MONO,
   BROADCAST_FONT_SANS,
   BROADCAST_FONT_SERIF,
+  BrandHandleBadge,
   IG_REELS_SAFE_ZONE,
   SafeZoneOverlay,
   findActiveCaptionPage,
   findActiveWordIndex,
   formatTimecode,
   groupCaptionPages,
+  hexToRgba,
   mergeCaptionWords,
+  resolveBrandFont,
   useAudioFrequencyBands,
   type BroadcastAudiogramProps,
 } from "./shared";
@@ -84,11 +87,53 @@ export const QuoteCinema: React.FC<BroadcastAudiogramProps> = ({
   captions,
   preset,
   showSafeZone = false,
+  brandOverride,
 }) => {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
-  const palette =
+  const basePalette =
     QUOTE_CINEMA_PRESETS[preset] ?? QUOTE_CINEMA_PRESETS["midnight-neon"];
+  const palette: CinemaPalette = brandOverride
+    ? {
+        ...basePalette,
+        bg: brandOverride.bg ?? basePalette.bg,
+        spotlight:
+          brandOverride.accent || brandOverride.bg
+            ? `radial-gradient(circle at 46% 30%, ${hexToRgba(brandOverride.accent ?? basePalette.ringPrimary, 0.24)} 0%, ${hexToRgba(brandOverride.surface ?? basePalette.ringSecondary, 0.14)} 36%, ${hexToRgba(brandOverride.bg ?? basePalette.bg, 0.98)} 76%)`
+            : basePalette.spotlight,
+        ringPrimary: brandOverride.accent ?? basePalette.ringPrimary,
+        ringSecondary: brandOverride.muted ?? basePalette.ringSecondary,
+        quoteMark: brandOverride.accent
+          ? hexToRgba(brandOverride.accent, 0.34)
+          : basePalette.quoteMark,
+        kicker: brandOverride.accent ?? basePalette.kicker,
+        title: brandOverride.text ?? basePalette.title,
+        wordActive: brandOverride.text ?? basePalette.wordActive,
+        wordActiveGlow: brandOverride.accent
+          ? `0 0 28px ${hexToRgba(brandOverride.accent, 0.85)}`
+          : basePalette.wordActiveGlow,
+        wordPast: brandOverride.text
+          ? hexToRgba(brandOverride.text, 0.84)
+          : basePalette.wordPast,
+        wordUpcoming: brandOverride.muted
+          ? hexToRgba(brandOverride.muted, 0.42)
+          : basePalette.wordUpcoming,
+        border: brandOverride.accent
+          ? hexToRgba(brandOverride.accent, 0.26)
+          : basePalette.border,
+        barColor: brandOverride.accent ?? basePalette.barColor,
+      }
+    : basePalette;
+  const quoteFont = resolveBrandFont(
+    brandOverride?.fontStyle,
+    BROADCAST_FONT_SERIF,
+  );
+  const bodyFont = resolveBrandFont(
+    brandOverride?.fontStyle,
+    BROADCAST_FONT_SANS,
+  );
+  const showVisualizer = brandOverride?.showVisualizer ?? true;
+  const showProgressBar = brandOverride?.showProgressBar ?? true;
 
   const audioSrc = audioFileName.startsWith("http") || audioFileName.startsWith("/")
     ? audioFileName
@@ -122,7 +167,7 @@ export const QuoteCinema: React.FC<BroadcastAudiogramProps> = ({
       style={{
         backgroundColor: palette.bg,
         backgroundImage: palette.spotlight,
-        fontFamily: BROADCAST_FONT_SANS,
+        fontFamily: bodyFont,
         overflow: "hidden",
       }}
     >
@@ -221,7 +266,14 @@ export const QuoteCinema: React.FC<BroadcastAudiogramProps> = ({
             />
           </div>
 
-          <div style={{ textAlign: "center", maxWidth: "100%" }}>
+          <div style={{ textAlign: "center", maxWidth: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+            <BrandHandleBadge
+              handle={brandOverride?.handle}
+              logoSrc={brandOverride?.logoSrc}
+              accentColor={palette.ringPrimary}
+              textColor={palette.title}
+              surfaceColor={hexToRgba(brandOverride?.surface ?? palette.bg, 0.72)}
+            />
             <div
               style={{
                 fontFamily: BROADCAST_FONT_MONO,
@@ -229,7 +281,6 @@ export const QuoteCinema: React.FC<BroadcastAudiogramProps> = ({
                 fontWeight: 700,
                 letterSpacing: 4,
                 color: palette.kicker,
-                marginBottom: 12,
               }}
             >
               {subtitle.toUpperCase()}
@@ -294,7 +345,7 @@ export const QuoteCinema: React.FC<BroadcastAudiogramProps> = ({
                 <span
                   key={`${word.startMs}-${idx}`}
                   style={{
-                    fontFamily: BROADCAST_FONT_SERIF,
+                    fontFamily: quoteFont,
                     fontSize: 54,
                     fontWeight: isActive ? 700 : 400,
                     lineHeight: 1.24,
@@ -316,65 +367,71 @@ export const QuoteCinema: React.FC<BroadcastAudiogramProps> = ({
         </Interactive.Div>
 
         {/* Mirrored Audio Horizon & Timecode Bar */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-          <div
-            style={{
-              height: 68,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 8,
-            }}
-          >
-            {[...bands.slice(0, 12).reverse(), ...bands.slice(0, 12)].map(
-              (v, i) => {
-                const h = Math.max(8, Math.round(8 + Math.sqrt(Math.max(0, v)) * 68));
-                return (
-                  <div
-                    key={i}
-                    style={{
-                      width: 10,
-                      height: h,
-                      borderRadius: 999,
-                      backgroundColor: palette.barColor,
-                      opacity: 0.4 + Math.min(0.6, Math.sqrt(Math.max(0, v))),
-                    }}
-                  />
-                );
-              },
-            )}
-          </div>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 16,
-              fontFamily: BROADCAST_FONT_MONO,
-              fontSize: 19,
-              color: palette.kicker,
-            }}
-          >
-            <span>{formatTimecode(frame / fps)}</span>
-            <div
-              style={{
-                flex: 1,
-                height: 5,
-                borderRadius: 999,
-                backgroundColor: palette.border,
-                overflow: "hidden",
-              }}
-            >
+        {(showVisualizer || showProgressBar) && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+            {showVisualizer && (
               <div
                 style={{
-                  width: `${(progressRatio * 100).toFixed(2)}%`,
-                  height: "100%",
-                  background: `linear-gradient(90deg, ${palette.ringPrimary}, ${palette.ringSecondary})`,
+                  height: 68,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 8,
                 }}
-              />
-            </div>
-            <span>{formatTimecode(durationInFrames / fps)}</span>
+              >
+                {[...bands.slice(0, 12).reverse(), ...bands.slice(0, 12)].map(
+                  (v, i) => {
+                    const h = Math.max(8, Math.round(8 + Math.sqrt(Math.max(0, v)) * 68));
+                    return (
+                      <div
+                        key={i}
+                        style={{
+                          width: 10,
+                          height: h,
+                          borderRadius: 999,
+                          backgroundColor: palette.barColor,
+                          opacity: 0.4 + Math.min(0.6, Math.sqrt(Math.max(0, v))),
+                        }}
+                      />
+                    );
+                  },
+                )}
+              </div>
+            )}
+            {showProgressBar && (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 16,
+                  fontFamily: BROADCAST_FONT_MONO,
+                  fontSize: 19,
+                  color: palette.kicker,
+                }}
+              >
+                <span>{formatTimecode(frame / fps)}</span>
+                <div
+                  style={{
+                    flex: 1,
+                    height: 5,
+                    borderRadius: 999,
+                    backgroundColor: palette.border,
+                    overflow: "hidden",
+                  }}
+                >
+                  <div
+                    style={{
+                      width: `${(progressRatio * 100).toFixed(2)}%`,
+                      height: "100%",
+                      background: `linear-gradient(90deg, ${palette.ringPrimary}, ${palette.ringSecondary})`,
+                    }}
+                  />
+                </div>
+                <span>{formatTimecode(durationInFrames / fps)}</span>
+              </div>
+            )}
           </div>
-        </div>
+        )}
       </div>
 
       {showSafeZone && <SafeZoneOverlay />}

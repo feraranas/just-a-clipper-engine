@@ -1,5 +1,6 @@
 import type { Caption } from "@remotion/captions";
 import type { Scene, SceneKind } from "../Explainer/catalog.mjs";
+import type { BrandOverride } from "../templates/broadcast/shared";
 
 export type PublishingItem = {
   id: string;
@@ -108,6 +109,7 @@ export type StudioOverview = {
   queue: { total: number; byState: Record<string, number> };
   templates: { count: number; variationCount: number; sceneBlockCount: number };
   projects?: { total: number };
+  brandKits?: { total: number };
   candidates: {
     available: boolean;
     total: number;
@@ -116,6 +118,48 @@ export type StudioOverview = {
   };
   studioJobs: { total: number; running: number };
   offlineSafe: boolean;
+};
+
+export type StudioBrandKit = {
+  brandKitId: string;
+  name: string;
+  palette: {
+    bg: string;
+    surface: string;
+    accent: string;
+    text: string;
+    muted: string;
+  };
+  fontStyle: "sans" | "serif" | "mono";
+  handle: string;
+  showProgressBar: boolean;
+  showVisualizer: boolean;
+  defaultTemplateSelection: {
+    templateId: string;
+    templateVersion: string;
+    variationId: string;
+  };
+  logoUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export const brandKitToOverride = (
+  kit: StudioBrandKit | null | undefined,
+): BrandOverride | undefined => {
+  if (!kit) return undefined;
+  return {
+    bg: kit.palette.bg,
+    surface: kit.palette.surface,
+    accent: kit.palette.accent,
+    text: kit.palette.text,
+    muted: kit.palette.muted,
+    fontStyle: kit.fontStyle,
+    handle: kit.handle || undefined,
+    showProgressBar: kit.showProgressBar,
+    showVisualizer: kit.showVisualizer,
+    ...(kit.logoUrl ? { logoSrc: kit.logoUrl } : {}),
+  };
 };
 
 export type StudioProject = {
@@ -358,6 +402,7 @@ export const studioApi = {
     title: string;
     caption?: string;
     durationSeconds?: number;
+    brandKitId?: string | null;
   }) =>
     requestJson<{ job: StudioJob }>("/api/studio/jobs/render-sample", {
       method: "POST",
@@ -367,11 +412,64 @@ export const studioApi = {
     title: string;
     selections: { templateId: string; variationId: string }[];
     durationSeconds?: number;
+    brandKitId?: string | null;
   }) =>
     requestJson<{ job: StudioJob }>("/api/studio/jobs/render-matrix", {
       method: "POST",
       body,
     }),
+  getBrandKits: () =>
+    requestJson<{ brandKits: StudioBrandKit[] }>("/api/studio/brand-kits"),
+  createBrandKit: (body: {
+    name: string;
+    palette: StudioBrandKit["palette"];
+    fontStyle: StudioBrandKit["fontStyle"];
+    handle?: string;
+    showProgressBar?: boolean;
+    showVisualizer?: boolean;
+    defaultTemplateSelection?: {
+      templateId: string;
+      templateVersion?: string;
+      variationId: string;
+    };
+  }) =>
+    requestJson<{ brandKit: StudioBrandKit }>("/api/studio/brand-kits", {
+      method: "POST",
+      body,
+    }),
+  updateBrandKit: (
+    brandKitId: string,
+    body: {
+      name?: string;
+      palette?: Partial<StudioBrandKit["palette"]>;
+      fontStyle?: StudioBrandKit["fontStyle"];
+      handle?: string;
+      showProgressBar?: boolean;
+      showVisualizer?: boolean;
+      defaultTemplateSelection?: {
+        templateId: string;
+        templateVersion?: string;
+        variationId: string;
+      };
+    },
+  ) =>
+    requestJson<{ brandKit: StudioBrandKit }>(
+      `/api/studio/brand-kits/${encodeURIComponent(brandKitId)}`,
+      { method: "PUT", body },
+    ),
+  deleteBrandKit: (brandKitId: string) =>
+    requestJson<{ deleted: boolean; brandKitId: string }>(
+      `/api/studio/brand-kits/${encodeURIComponent(brandKitId)}`,
+      { method: "DELETE" },
+    ),
+  uploadBrandKitLogo: (
+    brandKitId: string,
+    body: { filename: string; base64Data: string },
+  ) =>
+    requestJson<{ brandKit: StudioBrandKit }>(
+      `/api/studio/brand-kits/${encodeURIComponent(brandKitId)}/logo`,
+      { method: "POST", body },
+    ),
   launchYouTubeUrl: (body: {
     url: string;
     mode: "direct-render" | "candidate-review";
@@ -403,7 +501,12 @@ export const studioApi = {
     }),
   renderProject: (
     projectId: string,
-    body: { templateId: string; variationId: string; title?: string },
+    body: {
+      templateId: string;
+      variationId: string;
+      title?: string;
+      brandKitId?: string | null;
+    },
   ) =>
     requestJson<{ job: StudioJob }>(
       `/api/studio/projects/${encodeURIComponent(projectId)}/render`,

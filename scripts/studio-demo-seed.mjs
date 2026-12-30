@@ -16,6 +16,7 @@ import { createExplainerWorkflow } from "./explainer/workflow.mjs";
 import { createPublishingExecution } from "./publishing-execution.mjs";
 import { createPublishingLedger } from "./publishing-ledger.mjs";
 import { createPublishingServer } from "./publishing-server.mjs";
+import { createStudioBrandKitStore } from "./studio-brand-kits.mjs";
 import {
   buildTimedCaptions,
   computeWaveformPeaks,
@@ -709,11 +710,73 @@ export const seedStudioDemo = async ({
     projectStore.close();
   }
 
+  // Seed 2 Custom Brand Kits (Midnight Founder & Editorial Magazine)
+  const brandKitsDbPath = join(root, "studio-brand-kits.sqlite");
+  const brandKitStore = createStudioBrandKitStore(brandKitsDbPath);
+  try {
+    const now = new Date().toISOString();
+    if (!brandKitStore.get("kit-midnight-founder")) {
+      brandKitStore.save({
+        brandKitId: "kit-midnight-founder",
+        name: "Midnight Founder",
+        palette: {
+          bg: "#090d16",
+          surface: "#141d30",
+          accent: "#f59e0b",
+          text: "#f8fafc",
+          muted: "#94a3b8",
+        },
+        fontStyle: "sans",
+        handle: "@founderdesk",
+        showProgressBar: true,
+        showVisualizer: true,
+        defaultTemplateSelection: {
+          templateId: "editorial-kinetic",
+          templateVersion: "1",
+          variationId: "obsidian-gold",
+        },
+        logoPath: null,
+        logoMime: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    if (!brandKitStore.get("kit-editorial-mag")) {
+      brandKitStore.save({
+        brandKitId: "kit-editorial-mag",
+        name: "Editorial Magazine",
+        palette: {
+          bg: "#f6efe2",
+          surface: "#fffdf8",
+          accent: "#be3428",
+          text: "#181614",
+          muted: "#6d655b",
+        },
+        fontStyle: "serif",
+        handle: "@sundaydispatch",
+        showProgressBar: true,
+        showVisualizer: true,
+        defaultTemplateSelection: {
+          templateId: "wave-ribbon",
+          templateVersion: "1",
+          variationId: "swiss-mono",
+        },
+        logoPath: null,
+        logoMime: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+  } finally {
+    brandKitStore.close();
+  }
+
   return {
     dataRoot: root,
     publishingDbPath,
     candidateDbPath,
     projectsDbPath,
+    brandKitsDbPath,
     jobsDbPath,
     diagnosticsRoot: runsDir,
     itemIds,

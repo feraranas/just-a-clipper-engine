@@ -8,7 +8,9 @@ import { WaveRibbon } from "../../templates/broadcast/WaveRibbon";
 import { mergeCaptionWords } from "../../templates/broadcast/shared";
 import { classicDefaults } from "../../templates/catalog.mjs";
 import {
+  brandKitToOverride,
   studioApi,
+  type StudioBrandKit,
   type StudioProject,
   type TemplateInfo,
 } from "../api";
@@ -16,6 +18,7 @@ import {
 type Props = {
   projects: StudioProject[];
   templates: TemplateInfo[];
+  brandKits: StudioBrandKit[];
   selectedProjectId: string | null;
   onSelectProjectId: (projectId: string) => void;
   onRefresh: () => Promise<void>;
@@ -37,6 +40,7 @@ const round2 = (v: number): number => Math.round(v * 100) / 100;
 export const EditorView: React.FC<Props> = ({
   projects,
   templates,
+  brandKits,
   selectedProjectId,
   onSelectProjectId,
   onRefresh,
@@ -60,6 +64,7 @@ export const EditorView: React.FC<Props> = ({
   const [captions, setCaptions] = useState<Caption[]>([]);
   const [templateId, setTemplateId] = useState("editorial-kinetic");
   const [variationId, setVariationId] = useState("obsidian-gold");
+  const [brandKitId, setBrandKitId] = useState<string | null>(null);
   const [showSafeZone, setShowSafeZone] = useState(true);
   const [dirty, setDirty] = useState(false);
 
@@ -104,6 +109,7 @@ export const EditorView: React.FC<Props> = ({
     setVariationId(
       activeProject.templateSelection?.variationId ?? "obsidian-gold",
     );
+    setBrandKitId(activeProject.brandKitId ?? null);
     setSelectedCueIdx(0);
     setCurrentFrame(Math.round((activeProject.trimStartSeconds ?? 0) * FPS));
     setDirty(false);
@@ -154,6 +160,13 @@ export const EditorView: React.FC<Props> = ({
     }
   }, [selectedVariation?.compositionId]);
 
+  const selectedBrandKit =
+    brandKits.find((k) => k.brandKitId === brandKitId) ?? null;
+  const brandOverride = useMemo(
+    () => brandKitToOverride(selectedBrandKit),
+    [selectedBrandKit],
+  );
+
   const inputProps = useMemo(() => {
     if (!activeProject) return {};
     if (selectedVariation?.compositionId === "AudiogramBasic") {
@@ -175,6 +188,7 @@ export const EditorView: React.FC<Props> = ({
       captions,
       preset: selectedVariation?.preset ?? "obsidian-gold",
       showSafeZone,
+      ...(brandOverride ? { brandOverride } : {}),
     };
   }, [
     activeProject,
@@ -184,6 +198,7 @@ export const EditorView: React.FC<Props> = ({
     subtitle,
     captions,
     showSafeZone,
+    brandOverride,
   ]);
 
   const seekToSeconds = (sec: number) => {
@@ -449,6 +464,7 @@ export const EditorView: React.FC<Props> = ({
           templateVersion: selectedTemplate?.version ?? "1",
           variationId,
         },
+        brandKitId,
       });
       setDirty(false);
       await onRefresh();
@@ -480,6 +496,7 @@ export const EditorView: React.FC<Props> = ({
         templateId,
         variationId,
         title: title.trim() || activeProject.title,
+        brandKitId,
       });
       onToast(
         `Rendering trimmed ${clipLength.toFixed(1)}s clip into approval queue…`,
@@ -1171,7 +1188,7 @@ export const EditorView: React.FC<Props> = ({
                 />
               </div>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
               <div>
                 <div className="field-label">
                   <span>Template Family</span>
@@ -1209,6 +1226,27 @@ export const EditorView: React.FC<Props> = ({
                   {(selectedTemplate?.variations ?? []).map((v) => (
                     <option key={v.id} value={v.id}>
                       {v.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <div className="field-label">
+                  <span>Brand Kit Override</span>
+                </div>
+                <select
+                  className="select"
+                  data-testid="editor-brand-kit-select"
+                  value={brandKitId ?? ""}
+                  onChange={(e) => {
+                    setBrandKitId(e.target.value || null);
+                    setDirty(true);
+                  }}
+                >
+                  <option value="">Template Default</option>
+                  {brandKits.map((k) => (
+                    <option key={k.brandKitId} value={k.brandKitId}>
+                      {k.name}
                     </option>
                   ))}
                 </select>
