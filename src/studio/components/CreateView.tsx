@@ -231,15 +231,21 @@ export const CreateView: React.FC<Props> = ({
         <section className="panel" data-testid="youtube-intake-deck">
           <div className="panel-title">
             <span>YouTube URL Pipeline</span>
-            {offlineSafe ? (
-              <span className="status-pill status-warn">OFFLINE LOCK</span>
-            ) : detectedVideoId ? (
-              <span className="status-pill status-optimal">
-                ID: {detectedVideoId}
-              </span>
-            ) : (
-              <span className="status-pill status-queued">READY</span>
-            )}
+            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              {detectedVideoId && (
+                <span
+                  className="status-pill status-optimal"
+                  data-testid="detected-youtube-id"
+                >
+                  ID: {detectedVideoId}
+                </span>
+              )}
+              {offlineSafe ? (
+                <span className="status-pill status-warn">OFFLINE LOCK</span>
+              ) : !detectedVideoId ? (
+                <span className="status-pill status-queued">READY</span>
+              ) : null}
+            </div>
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
