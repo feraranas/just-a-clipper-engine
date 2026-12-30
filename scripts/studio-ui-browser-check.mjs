@@ -220,6 +220,27 @@ try {
   await new Promise((r) => setTimeout(r, 250));
   await captureScreenshot("00-create-studio.png");
 
+  // 1c. Interactive Waveform Trimmer & Inline Caption Word Editor
+  await evaluate(`document.querySelector('[data-testid="nav-editor"]')?.click()`);
+  await waitFor(`Boolean(document.querySelector('[data-testid="waveform-trimmer"]'))`);
+  await waitFor(`Boolean(document.querySelector('[data-testid="editor-live-player"]'))`);
+  await waitFor(`document.querySelectorAll('[data-testid^="caption-chip-"]').length >= 5`);
+  await evaluate(`document.querySelector('[data-testid="merge-subwords-btn"]')?.click()`);
+  await evaluate(`document.querySelector('[data-testid="trim-start-plus-btn"]')?.click()`);
+  await evaluate(`document.querySelector('[data-testid="trim-end-minus-btn"]')?.click()`);
+  await evaluate(`document.querySelector('[data-testid="caption-chip-0"]')?.click()`);
+  await evaluate(`(() => {
+    const input = document.querySelector('[data-testid="caption-word-text-input"]');
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    setter.call(input, 'ClipperStudio');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await waitFor(`!document.querySelector('[data-testid="save-project-edits-btn"]')?.disabled`);
+  await evaluate(`document.querySelector('[data-testid="save-project-edits-btn"]')?.click()`);
+  await waitFor(`document.querySelector('[data-testid="save-project-edits-btn"]')?.textContent?.trim() === 'Saved'`);
+  await new Promise((r) => setTimeout(r, 600));
+  await captureScreenshot("07-waveform-caption-editor.png");
+
   // 2. Live @remotion/player Broadcast Template Playground
   await evaluate(`document.querySelector('[data-testid="nav-playground"]')?.click()`);
   await waitFor(`Boolean(document.querySelector('[data-testid="live-remotion-player"]'))`);
@@ -269,10 +290,11 @@ try {
   assert.deepEqual(errors, [], `Browser errors detected: ${errors.join("; ")}`);
   const summary = {
     passed: true,
-    viewsVerified: 7,
+    viewsVerified: 8,
     realVideos: renderRealVideos,
     screenshots: [
       "00-create-studio.png",
+      "07-waveform-caption-editor.png",
       "01-theater-qa.png",
       "02-playground-editorial.png",
       "02b-playground-quote-cinema.png",

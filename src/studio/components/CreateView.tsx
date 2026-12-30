@@ -11,6 +11,7 @@ type Props = {
   offlineSafe: boolean;
   onRefresh: () => Promise<void>;
   onJobStarted: () => void;
+  onOpenProjectInEditor: (project: StudioProject) => void;
   onOpenProjectInPlayground: (project: StudioProject) => void;
   onToast: (message: string, kind?: "success" | "error") => void;
 };
@@ -57,6 +58,7 @@ export const CreateView: React.FC<Props> = ({
   offlineSafe,
   onRefresh,
   onJobStarted,
+  onOpenProjectInEditor,
   onOpenProjectInPlayground,
   onToast,
 }) => {
@@ -628,22 +630,29 @@ export const CreateView: React.FC<Props> = ({
                   <div style={{ display: "flex", gap: 8 }}>
                     <button
                       type="button"
-                      className="btn btn-sm"
+                      className="btn btn-cyan btn-sm"
+                      data-testid={`edit-project-btn-${proj.projectId}`}
                       style={{ flex: 1 }}
+                      onClick={() => onOpenProjectInEditor(proj)}
+                    >
+                      Trim &amp; Captions
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
                       onClick={() => onOpenProjectInPlayground(proj)}
                     >
-                      Preview in Playground
+                      Playground
                     </button>
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
-                      style={{ flex: 1 }}
                       disabled={renderingId === proj.projectId}
                       onClick={() => void handleRenderProject(proj)}
                     >
                       {renderingId === proj.projectId
                         ? "Launching…"
-                        : "Render MP4"}
+                        : "Render"}
                     </button>
                   </div>
                 </div>

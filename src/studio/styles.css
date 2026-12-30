@@ -709,6 +709,63 @@ select {
   align-items: start;
 }
 
+.editor-grid {
+  display: grid;
+  grid-template-columns: 1fr 360px;
+  gap: 18px;
+  align-items: start;
+}
+
+.waveform-stage {
+  border-radius: 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  padding: 6px;
+  overflow: hidden;
+  user-select: none;
+}
+
+.word-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 100ms ease, background 100ms ease;
+}
+
+.word-chip:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--border-strong);
+}
+
+.word-chip.selected {
+  border-color: var(--accent-amber);
+  background: rgba(244, 193, 93, 0.16);
+  color: #fef3c7;
+}
+
+.word-chip.playing {
+  border-color: var(--accent-cyan);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45);
+}
+
+.word-chip.outside {
+  opacity: 0.42;
+}
+
+.word-chip-ts {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
 .swatch-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -797,6 +854,7 @@ select {
 @media (max-width: 1180px) {
   .theater-grid,
   .explainer-grid,
+  .editor-grid,
   .playground-grid,
   .compare-grid {
     grid-template-columns: 1fr;

@@ -11,6 +11,7 @@ import {
   storeArtifact,
 } from "./artifact-store.mjs";
 import { openSqlite } from "./sqlite-open.mjs";
+import { resolveTemplateSelection } from "../src/templates/catalog.mjs";
 import { treatmentRegistry } from "./treatment-registry.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -491,4 +492,149 @@ export const validateUploadFilename = (filename) => {
     );
   }
   return { safeBase, ext };
+};
+
+/**
+ * Validate and apply partial edits (title, subtitle, trimStartSeconds, trimEndSeconds,
+ * captions, templateSelection, brandKitId) to an existing local Studio project.
+ * Fails closed with a 400-tagged Error on out-of-range trim windows or malformed captions.
+ *
+ * @param {Record<string, any>} existing
+ * @param {Record<string, any>} patch
+ */
+export const validateAndApplyProjectUpdate = (existing, patch) => {
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) {
+    throw Object.assign(new Error("Project update payload must be an object"), {
+      statusCode: 400,
+    });
+  }
+
+  const badRequest = (message) =>
+    Object.assign(new Error(message), { statusCode: 400 });
+
+  const durationSeconds = Math.max(0.5, Number(existing.durationSeconds) || 0.5);
+  let title = existing.title;
+  if (patch.title !== undefined) {
+    if (typeof patch.title !== "string" || !patch.title.trim()) {
+      throw badRequest("title must be a non-empty string");
+    }
+    title = patch.title.trim().slice(0, 140);
+  }
+
+  let subtitle = existing.subtitle ?? "CLIPPER STUDIO";
+  if (patch.subtitle !== undefined) {
+    if (typeof patch.subtitle !== "string") {
+      throw badRequest("subtitle must be a string");
+    }
+    subtitle = patch.subtitle.trim().slice(0, 60) || "CLIPPER STUDIO";
+  }
+
+  let trimStartSeconds = Number(existing.trimStartSeconds ?? 0);
+  let trimEndSeconds = Number(existing.trimEndSeconds ?? durationSeconds);
+  if (patch.trimStartSeconds !== undefined) {
+    const val = Number(patch.trimStartSeconds);
+    if (!Number.isFinite(val) || val < 0) {
+      throw badRequest("trimStartSeconds must be a finite number >= 0");
+    }
+    trimStartSeconds = Number(val.toFixed(2));
+  }
+  if (patch.trimEndSeconds !== undefined) {
+    const val = Number(patch.trimEndSeconds);
+    if (!Number.isFinite(val) || val <= 0) {
+      throw badRequest("trimEndSeconds must be a finite number > 0");
+    }
+    if (val > durationSeconds + 0.05) {
+      throw badRequest(
+        `trimEndSeconds (${val}) exceeds audio duration (${durationSeconds}s)`,
+      );
+    }
+    trimEndSeconds = Number(Math.min(durationSeconds, val).toFixed(2));
+  }
+  if (trimStartSeconds >= trimEndSeconds) {
+    throw badRequest("trimStartSeconds must be strictly less than trimEndSeconds");
+  }
+  if (trimEndSeconds - trimStartSeconds < 0.5) {
+    throw badRequest("Trimmed clip duration must be at least 0.5 seconds");
+  }
+
+  let captions = existing.captions ?? [];
+  if (patch.captions !== undefined) {
+    if (!Array.isArray(patch.captions) || patch.captions.length === 0) {
+      throw badRequest("captions must be a non-empty array");
+    }
+    if (patch.captions.length > 5000) {
+      throw badRequest("captions exceeds maximum limit of 5000 cues");
+    }
+    const normalized = [];
+    for (let i = 0; i < patch.captions.length; i++) {
+      const cue = patch.captions[i];
+      if (!cue || typeof cue !== "object" || typeof cue.text !== "string") {
+        throw badRequest(`Invalid caption entry at index ${i}`);
+      }
+      if (!cue.text.trim()) {
+        throw badRequest(`Caption text at index ${i} cannot be empty`);
+      }
+      const startMs = Math.round(Number(cue.startMs));
+      const endMs = Math.round(Number(cue.endMs));
+      if (!Number.isFinite(startMs) || startMs < 0) {
+        throw badRequest(`Invalid startMs at caption index ${i}`);
+      }
+      if (!Number.isFinite(endMs) || endMs <= startMs) {
+        throw badRequest(`Caption endMs must be greater than startMs at index ${i}`);
+      }
+      normalized.push({
+        text: cue.text.slice(0, 200),
+        startMs,
+        endMs,
+        timestampMs: Math.round((startMs + endMs) / 2),
+        confidence: typeof cue.confidence === "number" ? cue.confidence : null,
+      });
+    }
+    normalized.sort((a, b) => a.startMs - b.startMs);
+    captions = normalized;
+  }
+
+  let templateSelection = existing.templateSelection;
+  if (patch.templateSelection !== undefined) {
+    if (
+      !patch.templateSelection ||
+      typeof patch.templateSelection !== "object"
+    ) {
+      throw badRequest("templateSelection must be an object");
+    }
+    try {
+      const resolved = resolveTemplateSelection({
+        templateId: patch.templateSelection.templateId,
+        templateVersion: patch.templateSelection.templateVersion ?? "1",
+        variationId: patch.templateSelection.variationId,
+      });
+      templateSelection = resolved.selection;
+    } catch (error) {
+      throw badRequest(
+        error instanceof Error ? error.message : "Invalid templateSelection",
+      );
+    }
+  }
+
+  let brandKitId = existing.brandKitId ?? null;
+  if (patch.brandKitId !== undefined) {
+    if (patch.brandKitId === null || patch.brandKitId === "") {
+      brandKitId = null;
+    } else if (typeof patch.brandKitId === "string") {
+      brandKitId = patch.brandKitId.trim().slice(0, 80);
+    } else {
+      throw badRequest("brandKitId must be a string or null");
+    }
+  }
+
+  return {
+    ...existing,
+    title,
+    subtitle,
+    trimStartSeconds,
+    trimEndSeconds,
+    captions,
+    templateSelection,
+    brandKitId,
+  };
 };

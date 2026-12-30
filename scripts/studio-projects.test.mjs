@@ -14,6 +14,7 @@ import {
   buildTimedCaptions,
   computeWaveformPeaks,
   trimAndRebaseProjectCaptions,
+  validateAndApplyProjectUpdate,
   validateUploadFilename,
 } from "./studio-projects.mjs";
 
@@ -205,4 +206,73 @@ test("Studio Create Intake supports local media upload, waveform extraction, pro
   await new Promise((r) => setTimeout(r, 80));
   assert.equal(ytLaunched?.mode, "candidate-review");
   assert.equal(ytLaunched?.selection.variationId, "warm-amber");
+
+  // 6. PATCH /api/studio/projects/:id validates trim bounds, caption edits, and persists across reload
+  const projId = uploaded.json.project.projectId;
+  const badTrim = await httpReq(baseUrl, "PATCH", `/api/studio/projects/${projId}`, {
+    trimStartSeconds: 1.5,
+    trimEndSeconds: 1.7,
+  });
+  assert.equal(badTrim.status, 400);
+  assert.match(badTrim.json.error, /at least 0\.5 seconds/);
+
+  const badOverflow = await httpReq(baseUrl, "PATCH", `/api/studio/projects/${projId}`, {
+    trimEndSeconds: 99,
+  });
+  assert.equal(badOverflow.status, 400);
+  assert.match(badOverflow.json.error, /exceeds audio duration/);
+
+  const badEmptyCaps = await httpReq(baseUrl, "PATCH", `/api/studio/projects/${projId}`, {
+    captions: [],
+  });
+  assert.equal(badEmptyCaps.status, 400);
+
+  const editedCaptions = uploaded.json.project.captions.map((c, idx) =>
+    idx === 0 ? { ...c, text: "Clipper" } : c,
+  );
+  const patched = await httpReq(baseUrl, "PATCH", `/api/studio/projects/${projId}`, {
+    title: "Founder Voice Memo (Trimmed)",
+    subtitle: "FINAL CUT",
+    trimStartSeconds: 0.25,
+    trimEndSeconds: 1.75,
+    captions: editedCaptions,
+    templateSelection: {
+      templateId: "quote-cinema",
+      templateVersion: "1",
+      variationId: "midnight-neon",
+    },
+  });
+  assert.equal(patched.status, 200);
+  assert.equal(patched.json.project.title, "Founder Voice Memo (Trimmed)");
+  assert.equal(patched.json.project.trimStartSeconds, 0.25);
+  assert.equal(patched.json.project.trimEndSeconds, 1.75);
+  assert.equal(patched.json.project.captions[0].text, "Clipper");
+  assert.equal(patched.json.project.templateSelection.variationId, "midnight-neon");
+
+  // Confirm persistence via GET
+  const reloaded = await httpReq(baseUrl, "GET", `/api/studio/projects/${projId}`);
+  assert.equal(reloaded.status, 200);
+  assert.equal(reloaded.json.project.trimStartSeconds, 0.25);
+  assert.equal(reloaded.json.project.trimEndSeconds, 1.75);
+  assert.equal(reloaded.json.project.captions[0].text, "Clipper");
+
+  // Direct unit check on validateAndApplyProjectUpdate sorting & bounds
+  const sortedUpdate = validateAndApplyProjectUpdate(
+    {
+      title: "T",
+      durationSeconds: 10,
+      trimStartSeconds: 0,
+      trimEndSeconds: 8,
+      captions: [],
+      templateSelection: { templateId: "classic", templateVersion: "1", variationId: "default" },
+    },
+    {
+      captions: [
+        { text: " second", startMs: 1200, endMs: 1600 },
+        { text: "First", startMs: 200, endMs: 800 },
+      ],
+    },
+  );
+  assert.equal(sortedUpdate.captions[0].text, "First");
+  assert.equal(sortedUpdate.captions[1].text, " second");
 });
